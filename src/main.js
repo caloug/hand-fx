@@ -61,7 +61,8 @@ function applyStage() {
   W = w; H = h; engine.setSize(W, H); fit();
 }
 function fit() {
-  const vw = innerWidth, vh = innerHeight, k = Math.min(vw / W, vh / H);
+  const wrap = $('stageWrap').getBoundingClientRect(), pad = innerWidth >= 1024 ? 0 : 0;
+  const k = Math.min((wrap.width - pad) / W, (wrap.height - pad) / H);
   canvas.style.width = `${Math.floor(W * k)}px`; canvas.style.height = `${Math.floor(H * k)}px`;
 }
 addEventListener('resize', fit);
@@ -104,7 +105,7 @@ function infer(nowMs) {
 }
 async function recoverTracker(e) {
   console.warn('Tracking kept failing, reinitialising on CPU:', e);
-  ui.toast('Tracking hiccup: switching to the safer CPU mode…');
+  ui.toast('Tracking stalled. Switching to CPU mode.');
   try { tracker.close(); await tracker.initHands(() => {}, true); inferErrors = 0; } catch (err) { ui.toast('Tracking failed. Reload the page and try again.'); }
 }
 function scheduleInference() {
@@ -137,7 +138,7 @@ function mockIngest(nowMs) {
 let prevMs = 0, fpsAcc = 0, fpsN = 0, statAcc = 0, lastHandCount = -1;
 function drawBackground() {
   if (MOCK) {
-    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#26304f'); g.addColorStop(1, '#3a2147');
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2a2d33'); g.addColorStop(1, '#1c1d21');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,.06)'; for (let x = 0; x < W; x += 80) ctx.fillRect(x, 0, 2, H);
     const bars = ['#e0457b', '#35c4a0', '#e0b13a', '#4a7bd9']; bars.forEach((c, i) => { ctx.fillStyle = c; ctx.globalAlpha = 0.5; ctx.fillRect(W * (0.1 + i * 0.22), H * 0.7, W * 0.14, H * 0.2); ctx.globalAlpha = 1; });
@@ -189,7 +190,7 @@ function render(nowMs) {
     statAcc = 0;
     if (hands.length !== lastHandCount) {
       lastHandCount = hands.length;
-      ui.setStatus({ ok: hands.length ? true : null, text: hands.length ? `${hands.length} hand${hands.length > 1 ? 's' : ''} tracked` : 'Show your hands' });
+      ui.setStatus({ ok: hands.length ? true : null, text: hands.length ? `${hands.length} hand${hands.length > 1 ? 's' : ''}` : 'Show your hands' });
     }
     if (recorder.active) ui.setRecording(true, recorder.elapsed);
   }
@@ -229,7 +230,7 @@ actions.toggleEffect = async (id, on) => {
 async function ensureModelsFor(id) {
   if (MOCK) return;
   if (id === 'cheek_pinch') {
-    ui.toast('Loading the face model for Cheek Pinch…', 4000);
+    ui.toast('Loading the face model for Cheek Pinch', 4000);
     const ok = await tracker.initMesh() && await tracker.initFace();
     ui.toast(ok ? 'Cheek Pinch is experimental: pinch on your cheek and pull.' : 'Cheek Pinch needs the face model and it could not load. Check your connection.', 5000);
   } else if (id === 'rainstorm') await tracker.initFace();
@@ -282,7 +283,7 @@ async function takeShot() { await screenshot(canvas, `hand-fx-${new Date().toISO
 
 // ---------- start / stop
 async function start() {
-  ui.showStart({ mode: 'loading', msg: MOCK ? 'Starting test mode…' : 'Starting camera and loading the hand tracker…' });
+  ui.showStart({ mode: 'loading', msg: MOCK ? 'Starting test mode…' : 'Starting the camera and loading the hand tracker' });
   try {
     if (!MOCK) {
       const cam = camera.start({ deviceId: state.deviceId }).catch((e) => { throw Object.assign(new Error(friendlyCameraError(e).msg), { camera: true }); });
@@ -298,8 +299,8 @@ async function start() {
     applyStage(); updateMapper();
     ui.setFlipVisible(MOCK ? false : (app.devices.length > 1 || matchMedia('(pointer: coarse)').matches));
     ui.showStudio(); ui.renderAll();
-    ui.setStatus({ ok: null, text: 'Show your hands' });
-    if (!state.guideSeen) { state.guideSeen = true; persist(); ui.toast('Tip: tap ? for the gesture guide, or open the library to switch effects.', 5000); }
+    ui.setStatus({ ok: null, text: 'Show your hands' }); requestAnimationFrame(fit);
+    if (!state.guideSeen) { state.guideSeen = true; persist(); ui.toast('Open the gesture guide with the ? button.', 5000); }
     prevMs = clockNow(); scheduleInference();
     if (!MANUAL) requestAnimationFrame(loop);
   } catch (e) {
@@ -326,5 +327,5 @@ $('clearBtn').addEventListener('click', () => { engine.clearAll(); ui.toast('Cle
 $('flipBtn').addEventListener('click', () => actions.flip());
 ui.renderAll();
 if (!recordingSupported()) { $('recBtn').title = 'Recording is not supported in this browser'; }
-if (MOCK) { $('start').querySelector('.lead').textContent = 'Test mode: synthetic camera and hands.'; if (params.has('autostart')) start(); }
+if (MOCK) { $('start').querySelector('.lead').textContent = 'Test mode with a synthetic camera and hands.'; if (params.has('autostart')) start(); }
 window.__handfx = { state, engine, manager, pipeline, stopAll };

@@ -19,12 +19,13 @@ for (const [w,h] of sizes) {
   await p.click('#startBtn'); await p.waitForTimeout(300);
   await p.evaluate(() => { __mock.set([{pose:'peace',cx:640,cy:480,size:900}]); __tick(50); });
   await p.screenshot({ path: `${OUT}/ui_studio_${w}.png` });
-  await p.click('#libraryBtn'); await p.waitForTimeout(150);
+  if (w < 1024) await p.click('#libraryBtn'); // docked sidebar on desktop
+  await p.waitForTimeout(150);
   await p.screenshot({ path: `${OUT}/ui_lib_${w}.png` });
   // overflow check
   const ov = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, cards: document.querySelectorAll('#libCards .card').length }));
   out.push([w, ov]);
-  await p.keyboard.press('Escape');
+  if (w < 1024) await p.keyboard.press('Escape');
   await p.click('#settingsBtn'); await p.waitForTimeout(150); await p.screenshot({ path: `${OUT}/ui_set_${w}.png` });
   await p.keyboard.press('Escape'); await p.click('#guideBtn'); await p.waitForTimeout(150); await p.screenshot({ path: `${OUT}/ui_guide_${w}.png` });
   await p.close();

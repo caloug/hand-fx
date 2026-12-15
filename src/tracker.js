@@ -27,7 +27,7 @@ export class Tracker {
   constructor() { this.hands = null; this.face = null; this.mesh = null; this.info = { delegate: null }; this.faceFail = false; this.meshFail = false; this.t = -1; }
 
   async initHands(onStatus = () => {}, forceCpu = false) {
-    onStatus('Loading hand tracker…');
+    onStatus('Loading the hand tracker');
     const m = await lib(), v = await vision();
     const r = await firstThatLoads(MODELS.hand, (modelAssetPath, delegate) => m.HandLandmarker.createFromOptions(v, {
       baseOptions: { modelAssetPath, delegate }, runningMode: 'VIDEO', numHands: 2,

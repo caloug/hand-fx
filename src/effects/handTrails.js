@@ -5,7 +5,7 @@ import { hsl, clamp } from '../util.js';
 export const def = {
   id: 'hand_trails', name: 'Hand Trails', category: 'Drawing', tags: [],
   description: 'Glowing light trails follow your fingertips. Pick the colour mode, style, width and fade time.',
-  trigger: 'Always on while a hand is visible', triggers: ['hand_visible'], cooldown: 0, perf: 1, hue: 190, icon: 'trail',
+  trigger: 'Any visible hand', triggers: ['hand_visible'], cooldown: 0, perf: 1, hue: 190, icon: 'trail',
   hint: 'Just move your hands.',
   options: [
     { key: 'style', label: 'Style', type: 'select', default: 'glow', values: [['glow', 'Glow'], ['ribbon', 'Ribbon'], ['dots', 'Dots']] },

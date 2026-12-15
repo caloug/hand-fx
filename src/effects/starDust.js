@@ -5,7 +5,7 @@ import { rand } from '../util.js';
 export const def = {
   id: 'star_dust', name: 'Star Dust', category: 'Magic', tags: [],
   description: 'A shimmering trail of stars and cosmic dust follows your hands.',
-  trigger: 'Always on while a hand is visible', triggers: ['hand_visible'], cooldown: 0, perf: 1, hue: 270, icon: 'stars',
+  trigger: 'Any visible hand', triggers: ['hand_visible'], cooldown: 0, perf: 1, hue: 270, icon: 'stars',
   hint: 'Just move your hands.',
 };
 

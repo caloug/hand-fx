@@ -11,7 +11,10 @@ const HUES = [null, 0, 25, 50, 140, 190, 260, 320];
 export function createUI(app) {
   const { state, engine, actions } = app;
   const sheets = ['library', 'settings', 'guide'];
-  let libCat = 'Trending', openFx = null, toastT = 0, gestT = 0;
+  let libCat = 'All', openFx = null, toastT = 0, gestT = 0;
+  const desktop = matchMedia('(min-width: 1024px)');
+  const readout = { hands: 'Show your hands', gesture: '' };
+  const paintReadout = () => { $('statusText').textContent = readout.gesture ? `${readout.hands} · ${readout.gesture}` : readout.hands; };
 
   // ---- static icon buttons
   const setIcon = (id, name) => { $(id).innerHTML = icon(name); };
@@ -19,8 +22,13 @@ export function createUI(app) {
   document.querySelectorAll('[data-close]').forEach((b) => { b.innerHTML = icon('close'); b.addEventListener('click', closeSheets); });
 
   // ---- sheets
-  function openSheet(id) { closeSheets(true); $(id).hidden = false; $('scrim').hidden = false; if (id === 'library') renderLibrary(); if (id === 'settings') renderSettings(); if (id === 'guide') renderGuide(); $(id).querySelector('[data-close]')?.focus(); }
-  function closeSheets(keepScrim) { for (const s of sheets) $(s).hidden = true; if (keepScrim !== true) $('scrim').hidden = true; }
+  function openSheet(id) {
+    if (id === 'library' && desktop.matches) { renderLibrary(); return; } // docked sidebar, always visible
+    closeSheets(true); $(id).hidden = false; $('scrim').hidden = false; if (id === 'library') renderLibrary(); if (id === 'settings') renderSettings(); if (id === 'guide') renderGuide(); $(id).querySelector('[data-close]')?.focus(); }
+  function closeSheets(keepScrim) { for (const s of sheets) if (!(s === 'library' && desktop.matches)) $(s).hidden = true; if (keepScrim !== true) $('scrim').hidden = true; }
+  // The library is a docked sidebar on desktop and a bottom sheet on small screens.
+  function syncLayout() { if (!$('studio').hidden) { if (desktop.matches) { $('library').hidden = false; $('scrim').hidden = !sheets.some((x) => x !== 'library' && !$(x).hidden); renderLibrary(); } else if ($('scrim').hidden) $('library').hidden = true; } }
+  desktop.addEventListener('change', syncLayout);
   $('scrim').addEventListener('click', () => closeSheets());
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheets(); });
   $('libraryBtn').addEventListener('click', () => openSheet('library'));
@@ -29,20 +37,22 @@ export function createUI(app) {
 
   // ---- presets + strip
   function renderPresets() {
-    const box = $('presets'); box.innerHTML = '';
-    for (const p of PRESETS) {
-      const b = el('button', { class: 'chip' + (state.preset === p.id ? ' on' : ''), type: 'button', title: p.desc }, p.name);
-      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', state.preset === p.id);
-      b.addEventListener('click', () => actions.applyPreset(p.id));
-      box.appendChild(b);
+    for (const box of [$('presets'), $('libPresets')]) {
+      box.innerHTML = '';
+      for (const p of PRESETS) {
+        const b = el('button', { class: 'chip' + (state.preset === p.id ? ' on' : ''), type: 'button', title: p.desc }, p.name);
+        b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', state.preset === p.id);
+        b.addEventListener('click', () => actions.applyPreset(p.id));
+        box.appendChild(b);
+      }
     }
   }
   function renderStrip() {
     const box = $('effectStrip'); box.innerHTML = '';
     const list = EFFECTS.filter((e) => state.enabled.includes(e.id));
-    if (!list.length) box.appendChild(el('span', { class: 'note' }, 'No effects on. Open the library to add some.'));
+    if (!list.length) box.appendChild(el('span', { class: 'note' }, 'No effects on. Open Effects to add some.'));
     for (const d of list) {
-      const b = el('button', { class: 'chip on', type: 'button', title: `${d.name}: ${d.trigger}` }, `${icon(d.icon, 18)}<span>${d.name}</span>`);
+      const b = el('button', { class: 'chip on', type: 'button', title: `${d.name}: ${d.trigger}` }, `${icon(d.icon, 16)}<span>${d.name}</span>`);
       b.addEventListener('click', () => actions.toggleEffect(d.id, false));
       box.appendChild(b);
     }
@@ -56,21 +66,26 @@ export function createUI(app) {
       b.addEventListener('click', () => { libCat = c; renderLibrary(); });
       tabs.appendChild(b);
     }
-    const box = $('libCards'); box.innerHTML = '';
+    const box = $('libCards'), keep = box.scrollTop; box.innerHTML = '';
     const list = libCat === 'All' ? EFFECTS : effectsIn(libCat);
     for (const d of list) box.appendChild(card(d));
+    box.scrollTop = keep;
   }
   function card(d) {
-    const on = state.enabled.includes(d.id);
-    const c = el('article', { class: 'card' + (on ? ' on' : '') });
-    c.innerHTML = `<div class="card-top"><div class="card-ic">${icon(d.icon, 22)}</div><div><h3>${d.name}${d.experimental ? '<span class="badge">Experimental</span>' : ''}</h3><div class="trig">${d.trigger}</div></div></div><p>${d.description}</p><p>${d.hint || ''}</p>`;
-    const act = el('div', { class: 'card-actions' });
+    const on = state.enabled.includes(d.id), open = openFx === d.id;
+    const c = el('article', { class: 'card' + (on ? ' on' : '') + (open ? ' open' : '') });
+    const main = el('div', { class: 'row-main', role: 'button', tabIndex: 0 });
+    main.setAttribute('aria-expanded', open);
+    main.innerHTML = `${icon(d.icon, 18)}<div class="row-title"><b>${d.name}${d.experimental ? '<span class="badge">Experimental</span>' : ''}</b><span class="trig">${d.trigger}</span></div>`;
     const sw = el('label', { class: 'switch', title: on ? 'Turn off' : 'Turn on' }, `<input type="checkbox" ${on ? 'checked' : ''} aria-label="Enable ${d.name}"><i></i>`);
+    sw.addEventListener('click', (e) => e.stopPropagation());
     sw.querySelector('input').addEventListener('change', (e) => { actions.toggleEffect(d.id, e.target.checked); renderLibrary(); });
-    const tune = el('button', { class: 'btn', type: 'button' }, 'Tune');
-    tune.addEventListener('click', () => { openFx = openFx === d.id ? null : d.id; renderLibrary(); });
-    act.append(sw, tune); c.appendChild(act);
-    if (openFx === d.id) c.appendChild(fxSettings(d));
+    main.appendChild(sw);
+    const toggleOpen = () => { openFx = openFx === d.id ? null : d.id; renderLibrary(); };
+    main.addEventListener('click', toggleOpen);
+    main.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } });
+    c.appendChild(main);
+    if (open) { const det = el('div', { class: 'detail' }, `<p>${d.description}</p><p>${d.hint || ''}</p>`); det.appendChild(fxSettings(d)); c.appendChild(det); }
     return c;
   }
   function fxSettings(d) {
@@ -150,6 +165,7 @@ export function createUI(app) {
 
   return {
     renderAll() { renderPresets(); renderStrip(); if (!$('library').hidden) renderLibrary(); },
+    syncLayout,
     renderStrip, renderPresets,
     showStart({ mode, msg } = {}) {
       $('start').hidden = false; $('studio').hidden = true;
@@ -157,10 +173,10 @@ export function createUI(app) {
       $('status').textContent = mode === 'error' ? '' : (msg || '');
       $('errorBox').hidden = mode !== 'error'; if (mode === 'error') $('errorMsg').textContent = msg;
     },
-    showStudio() { $('start').hidden = true; $('studio').hidden = false; },
-    setStatus({ hands, ok, text }) { $('statusDot').className = 'dot ' + (ok === true ? 'ok' : ok === false ? 'warn' : ''); $('statusText').textContent = text; },
+    showStudio() { $('start').hidden = true; $('studio').hidden = false; syncLayout(); },
+    setStatus({ ok, text }) { $('statusDot').className = 'dot ' + (ok === true ? 'ok' : ''); readout.hands = text; paintReadout(); },
     setFps(v) { $('fpsPill').textContent = `${v} fps`; },
-    showGesture(name) { const p = $('gesturePill'); p.textContent = name; p.hidden = false; p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; clearTimeout(gestT); gestT = setTimeout(() => { p.hidden = true; }, 1400); },
+    showGesture(name) { readout.gesture = name.toLowerCase(); paintReadout(); clearTimeout(gestT); gestT = setTimeout(() => { readout.gesture = ''; paintReadout(); }, 1400); },
     setRecording(on, secs = 0) {
       $('recBtn').classList.toggle('on', on); $('recPill').hidden = !on; $('recBtn').setAttribute('aria-label', on ? 'Stop recording' : 'Record');
       const m = Math.floor(secs / 60), s = Math.floor(secs % 60); $('recTime').textContent = `${m}:${String(s).padStart(2, '0')}`;

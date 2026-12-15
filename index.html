@@ -3,46 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#07060f">
+  <meta name="theme-color" content="#141415">
   <meta name="description" content="Hand FX: real-time hand-gesture effects in your browser. Local processing, no upload.">
   <title>Hand FX</title>
+  <link rel="preload" href="assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main id="app">
-    <div id="stageWrap"><canvas id="stage" aria-label="Camera with effects"></canvas></div>
+    <div id="stageWrap">
+      <div class="frame" id="frame">
+        <canvas id="stage" aria-label="Camera with effects"></canvas>
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      </div>
+    </div>
     <video id="cam" playsinline muted></video>
 
     <!-- Start screen -->
     <section id="start" class="screen">
       <div class="start-inner">
-        <div class="logo" aria-hidden="true"><span>HAND</span><b>FX</b></div>
-        <h1>Make magic with your hands</h1>
-        <p class="lead">Show a heart, a peace sign or a clap and your camera turns it into live effects. Record it as a video.</p>
-        <button id="startBtn" class="btn primary big">Start camera</button>
+        <p class="brand">Hand FX</p>
+        <h1>Hand effects for your camera</h1>
+        <p class="lead">Show a heart, a peace sign or a clap and the effect plays over your camera. Record it as a video.</p>
+        <div class="actions">
+          <button id="startBtn" class="btn primary big">Start camera</button>
+        </div>
         <div id="loadBar" class="loadbar" hidden><i></i></div>
         <p id="status" class="status" role="status"></p>
         <div id="errorBox" class="errorbox" hidden>
           <p id="errorMsg"></p>
           <button id="retryBtn" class="btn">Try again</button>
         </div>
-        <ul class="privacy">
-          <li><b>Private:</b> video is processed on your device. Nothing is uploaded and there is no analytics.</li>
-          <li><b>Needs internet once:</b> the tracking library and model files are downloaded when you start (from a CDN and a model host), then run locally.</li>
-          <li><b>Best in:</b> current Chrome, Edge or Safari with good light and your hands in view.</li>
-        </ul>
-        <p class="foot"><a href="https://github.com/caloug/hand-fx" target="_blank" rel="noopener">Source on GitHub</a> · MIT license</p>
+        <dl class="notes">
+          <div><dt>Private</dt><dd>Video is processed on your device. Nothing is uploaded, and there is no analytics.</dd></div>
+          <div><dt>Network</dt><dd>The tracking library and model download once when you start, then run locally.</dd></div>
+          <div><dt>Browser</dt><dd>Current Chrome, Edge or Safari, with good light and your hands in view.</dd></div>
+        </dl>
+        <p class="foot"><a href="https://github.com/caloug/hand-fx" target="_blank" rel="noopener">Source on GitHub</a><span>MIT license</span></p>
       </div>
     </section>
 
-    <!-- Studio HUD (never part of recordings: it is DOM, the recorder only reads the canvas) -->
+    <!-- Studio. The HUD is DOM: the recorder only reads the canvas, so none of it is recorded. -->
     <section id="studio" hidden>
       <header class="topbar">
-        <div class="pill" id="statusPill"><i class="dot" id="statusDot"></i><span id="statusText">Starting…</span></div>
-        <div class="pill gesture" id="gesturePill" hidden></div>
+        <div class="readout" id="readout" role="status"><i class="dot" id="statusDot"></i><span id="statusText">Starting</span></div>
         <div class="spacer"></div>
-        <div class="pill rec" id="recPill" hidden><i class="dot"></i><span id="recTime">0:00</span></div>
-        <div class="pill dim" id="fpsPill">-- fps</div>
+        <div class="rec" id="recPill" hidden><i class="dot"></i><span id="recTime">0:00</span></div>
+        <span class="meta" id="fpsPill">-- fps</span>
         <button class="icon-btn" id="guideBtn" aria-label="Gesture guide" title="Gesture guide"></button>
         <button class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings"></button>
       </header>
@@ -52,9 +59,9 @@
 
       <footer class="dock">
         <div class="presets" id="presets" role="tablist" aria-label="Presets"></div>
-        <div class="effect-strip" id="effectStrip" aria-label="Effects"></div>
+        <div class="effect-strip" id="effectStrip" aria-label="Effects on"></div>
         <div class="controls">
-          <button class="icon-btn" id="libraryBtn" aria-label="Effect library" title="Effect library"></button>
+          <button class="icon-btn" id="libraryBtn" aria-label="Effects" title="Effects"></button>
           <button class="icon-btn" id="clearBtn" aria-label="Clear drawing" title="Clear drawing"></button>
           <button class="rec-btn" id="recBtn" aria-label="Record"><span></span></button>
           <button class="icon-btn" id="shotBtn" aria-label="Screenshot" title="Screenshot"></button>
@@ -63,21 +70,20 @@
       </footer>
     </section>
 
-    <!-- Effect library -->
-    <section id="library" class="sheet" hidden aria-label="Effect library">
-      <div class="sheet-head"><h2>Effect library</h2><button class="icon-btn" data-close aria-label="Close"></button></div>
+    <!-- Effects: a bottom sheet on small screens, a docked sidebar on desktop -->
+    <section id="library" class="sheet" hidden aria-label="Effects">
+      <div class="sheet-head"><h2>Effects</h2><button class="icon-btn" data-close aria-label="Close"></button></div>
+      <div class="lib-presets" id="libPresets" role="tablist" aria-label="Presets"></div>
       <div class="tabs" id="libTabs" role="tablist"></div>
       <div class="cards" id="libCards"></div>
     </section>
 
-    <!-- Settings -->
-    <section id="settings" class="sheet" hidden aria-label="Settings">
+    <section id="settings" class="sheet modal" hidden aria-label="Settings">
       <div class="sheet-head"><h2>Settings</h2><button class="icon-btn" data-close aria-label="Close"></button></div>
       <div class="form" id="settingsForm"></div>
     </section>
 
-    <!-- Gesture guide -->
-    <section id="guide" class="sheet" hidden aria-label="Gesture guide">
+    <section id="guide" class="sheet modal" hidden aria-label="Gesture guide">
       <div class="sheet-head"><h2>Gesture guide</h2><button class="icon-btn" data-close aria-label="Close"></button></div>
       <div class="guide-list" id="guideList"></div>
     </section>

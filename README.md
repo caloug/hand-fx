@@ -121,3 +121,9 @@ Best in current Chrome and Edge, then Safari 14.1+ (recording falls back to MP4/
 ## License
 
 MIT
+
+## Credits
+
+- Interface design pass follows the [unslop](https://github.com/heydamir/unslop) skill by Damir Sokolovsky (@heydamir), licensed CC BY 4.0.
+- Fonts: Geist and Geist Mono by Vercel, SIL Open Font License 1.1 (`assets/fonts/LICENSE-Geist-OFL.txt`).
+- Hand tracking: MediaPipe Tasks Vision by Google.

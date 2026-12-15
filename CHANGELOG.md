@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - Interface redesign
+
+Changed
+- Interface rebuilt with the unslop method: graphite surfaces, Geist and Geist Mono (self-hosted), no gradients, glows or glass blur, one easing curve, one accent (record red, used only for recording).
+- Desktop layout: effects live in a docked 320 px sidebar and the stage fills the rest. Phones keep bottom sheets.
+- Effect library is a dense list with the trigger in mono text and a switch per row.
+- Viewfinder corner brackets and a single readout line combining hand count and current gesture. Overlays are DOM only and never recorded.
+- Plainer copy throughout (no ellipses or exclamation marks).
+- The effects themselves are unchanged.
+
 ## 2.0.0 - Complete product transformation
 
 Added

@@ -1,29 +1,80 @@
-// Two hands -> a glowing ball between the palms with lightning to each palm.
-export function drawEnergyBall(ctx, a, b, time) {
-  const dist = Math.hypot(a.x - b.x, a.y - b.y);
-  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-  const r = Math.min(160, Math.max(20, dist * 0.28)) * (1 + 0.08 * Math.sin(time * 14));
+import { Effect } from './base.js';
+import { glow, neonStroke, boltPoints } from '../fx/draw.js';
+import { clamp, easeOutBack, hsl, TAU, mulberry32, dist2 } from '../util.js';
 
-  ctx.globalCompositeOperation = "lighter";
-  const g = ctx.createRadialGradient(mx, my, 0, mx, my, r * 1.8);
-  g.addColorStop(0, "rgba(255,255,255,0.95)");
-  g.addColorStop(0.3, "rgba(120,200,255,0.7)");
-  g.addColorStop(1, "rgba(80,60,255,0)");
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(mx, my, r * 1.8, 0, Math.PI * 2); ctx.fill();
+export const def = {
+  id: 'energy_ball', name: 'Energy Ball', category: 'Energy', tags: [],
+  description: 'A plasma sphere floats between your palms. Move your hands apart to grow it.',
+  trigger: 'Two open palms', triggers: ['double_palm'], cooldown: 0, perf: 2, hue: 195, icon: 'orb',
+  hint: 'Hold both hands open, palms facing the camera.',
+};
 
-  ctx.strokeStyle = "rgba(190,230,255,0.9)";
-  ctx.lineWidth = 2;
-  for (const end of [a, b]) {
-    ctx.beginPath(); ctx.moveTo(mx, my);
-    const steps = 8;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      const nx = mx + (end.x - mx) * t + (Math.random() - 0.5) * 26 * Math.sin(t * Math.PI);
-      const ny = my + (end.y - my) * t + (Math.random() - 0.5) * 26 * Math.sin(t * Math.PI);
-      ctx.lineTo(nx, ny);
-    }
-    ctx.stroke();
+export class EnergyBall extends Effect {
+  constructor(...a) {
+    super(...a);
+    this.on = false; this.a = 0; this.A = null; this.B = null; this.t = 0; this.regen = 0;
+    this.bolts = []; this.seed = 1;
   }
-  ctx.globalCompositeOperation = "source-over";
+
+  onStart(ev) { this.on = true; this.A = ev.hand; this.B = ev.handB; }
+  onHeld(ev) { this.A = ev.hand; this.B = ev.handB; this.on = true; }
+  onRelease() { this.on = false; }
+  onLost() { this.on = false; }
+
+  update(dt, frame) {
+    this.t += dt;
+    this.a += ((this.on ? 1 : 0) - this.a) * Math.min(1, dt * (this.on ? 9 : 14));
+    if (this.a < 0.01) { this.a = 0; return; }
+    // follow the current positions of the same hands
+    for (const k of ['A', 'B']) { const h = this[k] && frame.hands.find((x) => x.id === this[k].id); if (h) this[k] = h; }
+    if (!this.A || !this.B) return;
+    // Lightning is re-rolled at a fixed 18 Hz and kept between rolls, so it crackles without flickering.
+    this.regen -= dt;
+    if (this.regen <= 0) {
+      this.regen = 1 / 18; this.seed++;
+      const c = this.centre(), r = this.radius(), rnd = mulberry32(this.seed * 7919);
+      this.bolts = [
+        { from: c, to: this.A.palm, w: 2.6 }, { from: c, to: this.B.palm, w: 2.6 },
+        ...Array.from({ length: 4 }, () => {
+          const a = rnd() * TAU, d = r * (1.6 + rnd() * 1.1);
+          return { from: { x: c.x + Math.cos(a) * r * 0.7, y: c.y + Math.sin(a) * r * 0.7 }, to: { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d }, w: 1.8 };
+        }),
+      ].map((b, i) => ({ ...b, pts: boltPoints(b.from, b.to, 9, (i < 2 ? 0.16 : 0.35) * dist2(b.from, b.to) + 4 * this.u, this.seed * 31 + i) }));
+    }
+  }
+
+  centre() { return { x: (this.A.palm.x + this.B.palm.x) / 2, y: (this.A.palm.y + this.B.palm.y) / 2 }; }
+  radius() { return clamp(dist2(this.A.palm, this.B.palm) * 0.27, 36 * this.u, 210 * this.u); }
+
+  draw(ctx) {
+    if (this.a < 0.01 || !this.A || !this.B) return;
+    const u = this.u, c = this.centre(), r = this.radius() * easeOutBack(this.a) * (1 + 0.05 * Math.sin(this.t * 13));
+    const h0 = this.hue(0);
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, c.x, c.y, r * 3.3, h0, 0.5 * this.a);
+    glow(ctx, c.x, c.y, r * 1.9, h0 + 15, 0.8 * this.a);
+    // hot core
+    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, hsl(h0, 100, 78, 0.95)); g.addColorStop(0.8, hsl(h0 + 20, 100, 55, 0.55)); g.addColorStop(1, hsl(h0 + 30, 100, 50, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); ctx.fill();
+    // swirling plasma arcs
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const sp = (i % 2 ? -1 : 1) * (1.2 + i * 0.35), a0 = this.t * sp + i * 1.7, rr = r * (0.45 + (i % 4) * 0.17);
+      ctx.strokeStyle = hsl(h0 + 25 * (i % 3) - 10, 100, 78, 0.55 * this.a); ctx.lineWidth = (2 + (i % 3)) * u;
+      ctx.beginPath(); ctx.arc(c.x, c.y, rr, a0, a0 + 0.9 + (i % 3) * 0.5); ctx.stroke();
+    }
+    // bolts
+    for (const b of this.bolts) neonStroke(ctx, b.pts, b.w * u, h0 + 10, this.a);
+    // orbiting motes
+    for (let i = 0; i < 10; i++) {
+      const a = this.t * (0.9 + (i % 3) * 0.4) + (i * TAU) / 10, rr = r * (1.25 + 0.15 * Math.sin(this.t * 3 + i));
+      glow(ctx, c.x + Math.cos(a) * rr, c.y + Math.sin(a) * rr, 7 * u, h0 + 30, 0.9 * this.a);
+    }
+    glow(ctx, this.A.palm.x, this.A.palm.y, this.A.S * 0.9, h0, 0.55 * this.a);
+    glow(ctx, this.B.palm.x, this.B.palm.y, this.B.S * 0.9, h0, 0.55 * this.a);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  reset() { this.on = false; this.a = 0; this.bolts = []; }
 }

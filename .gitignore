@@ -1,4 +1,4 @@
 node_modules/
+e2e-out/
 .DS_Store
-*.webm
-*.mp4
+*.zip

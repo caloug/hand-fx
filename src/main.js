@@ -1,141 +1,330 @@
-import { createTrackers, detect } from "./tracker.js";
-import { NameTag, faceBoxToCanvas } from "./effects/nametag.js";
-import { HandSmoother } from "./smooth.js";
-import { TIPS, PinchState, palmCenter, isFist, isOpenPalm } from "./gestures.js";
-import { Particles } from "./effects/particles.js";
-import { Trails } from "./effects/trails.js";
-import { drawEnergyBall } from "./effects/energyBall.js";
-import { Recorder } from "./record.js";
+// Hand FX: wires camera -> tracking -> gestures -> effects -> canvas -> recorder, and the UI.
+// Inference and rendering are decoupled: tracking runs on new video frames (requestVideoFrameCallback when
+// available), rendering runs every animation frame with delta time and reads the latest tracked hands.
+import { Tracker } from './tracker.js';
+import { Camera, friendlyCameraError } from './camera.js';
+import { HandPipeline } from './hands.js';
+import { GestureManager } from './gestureManager.js';
+import { EffectEngine } from './effectEngine.js';
+import { EFFECT_BY_ID, PRESETS } from './effectRegistry.js';
+import { Recorder, stageSize, screenshot, recordingSupported, pickFormat } from './record.js';
+import { loadSettings, saveSettings, DEFAULTS } from './settings.js';
+import { NameTag, faceBoxToCanvas } from './effects/nametag.js';
+import { createUI } from './ui.js';
+import { LABEL, HUD_SKIP } from './gestureInfo.js';
+import { prewarmSprites } from './fx/particles.js';
+import { placeHand, POSES } from './dev/syntheticHands.js';
 
 const $ = (id) => document.getElementById(id);
-const canvas = $("stage"), ctx = canvas.getContext("2d");
-const video = $("cam");
-const status = $("status");
+const params = new URLSearchParams(location.search);
+const MOCK = params.has('mock');          // synthetic hands + fake camera, no network: used for automated tests
+const MANUAL = params.has('manual');      // mock only: advance time with window.__tick()
 
-const particles = new Particles();
-const trails = new Trails();
+const canvas = $('stage'), ctx = canvas.getContext('2d', { alpha: false });
+const video = $('cam');
+const state = loadSettings();
+state.gain ??= 1;
+
+const engine = new EffectEngine();
+const manager = new GestureManager();
+const pipeline = new HandPipeline();
+const tracker = new Tracker();
+const camera = new Camera(video);
 const recorder = new Recorder(canvas);
-const smoothers = [new HandSmoother(), new HandSmoother()];
-const pinches = [new PinchState(), new PinchState()];
-const lastTime = { t: -1 };
-const FX_MODES = ["all", "trails", "particles", "ball"];
-let fxMode = 0;
-
 const nameTag = new NameTag();
-const tagInput = $("tagInput");
-try { tagInput.value = localStorage.getItem("handfx-name") ?? tagInput.value; } catch {}
-tagInput.addEventListener("input", () => {
-  try { localStorage.setItem("handfx-name", tagInput.value); } catch {}
-});
-let faceRes = null, newFrames = 0;
 
-let W = 0, H = 0, landmarker, faceDetector;
+engine.loadSettings(state.effects);
+engine.setQuality(state.quality);
+engine.api.gain = state.gain;
+engine.setEnabled(state.enabled);
 
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  W = canvas.width = Math.round(innerWidth * dpr);
-  H = canvas.height = Math.round(innerHeight * dpr);
+const app = { state, engine, devices: [], recording: false, actions: {} };
+let ui;
+let running = false, ready = false;
+let W = 0, H = 0;
+let faceBox = null, faceT = -10, meshPts = null, meshT = -10;
+let videoAspect = 16 / 9, lastVideoT = -1, inferTick = 0, inferErrors = 0;
+const frame = { W: 0, H: 0, u: 1, t: 0, dt: 0, hands: [], face: null, faceMesh: null, mirror: true };
+const mapper = { s: 1, dw: 0, dh: 0, ox: 0, oy: 0, mirror: true, pt: null };
+mapper.pt = (p) => ({ x: mapper.mirror ? W - (mapper.ox + p.x * mapper.dw) : mapper.ox + p.x * mapper.dw, y: mapper.oy + p.y * mapper.dh });
+
+const clockNow = () => (MANUAL ? virtualNow : performance.now());
+let virtualNow = 0;
+
+// ---------- persistence
+function persist() { state.effects = engine.settings; state.enabled = engine.enabled; saveSettings(state); }
+
+// ---------- stage size / layout
+function applyStage() {
+  const { W: w, H: h } = stageSize(state.aspect, state.res);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; engine.resetAll(); }
+  W = w; H = h; engine.setSize(W, H); fit();
 }
-addEventListener("resize", resize);
-resize();
+function fit() {
+  const vw = innerWidth, vh = innerHeight, k = Math.min(vw / W, vh / H);
+  canvas.style.width = `${Math.floor(W * k)}px`; canvas.style.height = `${Math.floor(H * k)}px`;
+}
+addEventListener('resize', fit);
 
-// Cover-fit transform from normalized video coords to mirrored canvas pixels.
-function mapper() {
-  const vw = video.videoWidth, vh = video.videoHeight;
+function updateMapper() {
+  const vw = MOCK ? 1280 : video.videoWidth, vh = MOCK ? 720 : video.videoHeight;
+  if (!vw || !vh) return false;
+  videoAspect = vw / vh;
   const s = Math.max(W / vw, H / vh);
-  const dw = vw * s, dh = vh * s;
-  const ox = (W - dw) / 2, oy = (H - dh) / 2;
-  return { s, dw, dh, ox, oy, pt: (p) => ({ x: W - (ox + p.x * dw), y: oy + p.y * dh }) };
+  mapper.s = s; mapper.dw = vw * s; mapper.dh = vh * s; mapper.ox = (W - mapper.dw) / 2; mapper.oy = (H - mapper.dh) / 2;
+  mapper.mirror = state.mirror && (MOCK || camera.mirror);
+  return true;
 }
 
-function drawVideo(m) {
-  ctx.save();
-  ctx.translate(W, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(video, m.ox, m.oy, m.dw, m.dh);
-  ctx.restore();
-  ctx.fillStyle = "rgba(5,6,16,0.35)"; // slight darken so glow pops
-  ctx.fillRect(0, 0, W, H);
-}
+// ---------- optional models
+const wantFace = () => state.nameTag || engine.instances.has('rainstorm') || engine.instances.has('cheek_pinch');
+const wantMesh = () => engine.instances.has('cheek_pinch');
 
-let prev = performance.now(), fpsAcc = 0, fpsN = 0;
-let hands = []; // latest smoothed hands in canvas pixels
-
-function frame(nowMs) {
-  requestAnimationFrame(frame);
-  const dt = Math.min((nowMs - prev) / 1000, 0.1);
-  prev = nowMs;
-  const now = nowMs / 1000;
-  if (!video.videoWidth) return;
-
-  const m = mapper();
-  const res = detect(landmarker, video, lastTime);
-  if (res) {
-    hands = res.landmarks.slice(0, 2).map((lm, i) => smoothers[i].apply(lm, dt).map(m.pt));
-    // Faces move slowly, so detect on every other camera frame to save time.
-    if (faceDetector && ++newFrames % 2 === 0) faceRes = faceDetector.detectForVideo(video, nowMs);
-  }
-  nameTag.update(faceBoxToCanvas(faceRes, m, video.videoWidth), dt, now);
-  faceRes = null; // use each result once; the tag fades out if faces stop arriving
-
-  drawVideo(m);
-
-  const fx = FX_MODES[fxMode];
-  const useTrails = fx === "all" || fx === "trails";
-  const useParticles = fx === "all" || fx === "particles";
-  const useBall = fx === "all" || fx === "ball";
-
-  hands.forEach((p, i) => {
-    if (useTrails) TIPS.forEach((t) => trails.push(`${i}-${t}`, p[t].x, p[t].y, now));
-    const pinch = pinches[i].update(p);
-    if (useParticles) {
-      if (pinch.started) particles.emit(pinch.point.x, pinch.point.y, 40, 220, 200);
-      if (pinch.down) particles.emit(pinch.point.x, pinch.point.y, 3, 80, 300);
-      if (pinch.released) particles.emit(pinch.point.x, pinch.point.y, 60, 320, 40);
-      if (isFist(p) && Math.random() < 0.2) particles.emit(p[9].x, p[9].y, 4, 120, 20);
-      if (isOpenPalm(p) && Math.random() < 0.3) TIPS.forEach((t) => particles.emit(p[t].x, p[t].y, 1, 60, 170));
-    }
-  });
-  pinches.slice(hands.length).forEach((s) => (s.down = false));
-
-  particles.update(dt);
-  trails.draw(ctx, now);
-  particles.draw(ctx);
-  if (useBall && hands.length === 2) drawEnergyBall(ctx, palmCenter(hands[0]), palmCenter(hands[1]), now);
-  nameTag.draw(ctx, tagInput.value.trim(), now);
-
-  fpsAcc += dt; fpsN++;
-  if (fpsAcc > 0.5) { $("fps").textContent = `${Math.round(fpsN / fpsAcc)} fps`; fpsAcc = fpsN = 0; }
-}
-
-async function start() {
-  $("startBtn").disabled = true;
-  status.textContent = "Loading hand tracker...";
+// ---------- inference
+function infer(nowMs) {
+  if (!ready || MOCK) return;
+  if (state.quality === 'low' && (inferTick++ & 1)) return; // half rate on Low
+  if (video.readyState < 2) return;
   try {
-    ({ hands: landmarker, face: faceDetector } = await createTrackers());
-    status.textContent = "Asking for camera...";
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false,
-    });
-    video.srcObject = stream;
-    await video.play();
-    $("start").hidden = true;
-    $("hud").hidden = false;
-    requestAnimationFrame(frame);
+    const res = tracker.detectHands(video, nowMs);
+    pipeline.ingest(res, nowMs / 1000, videoAspect);
+    inferErrors = 0;
+    if (wantFace() && tracker.face && (inferTick & 1) === 0) {
+      const f = tracker.detectFace(video, nowMs);
+      updateMapper();
+      faceBox = faceBoxToCanvas(f, mapper, video.videoWidth); if (faceBox) faceT = nowMs / 1000;
+    }
+    if (wantMesh() && tracker.mesh && (inferTick % 3) === 0) {
+      const r = tracker.detectMesh(video, nowMs), lm = r && r.faceLandmarks && r.faceLandmarks[0];
+      if (lm) { updateMapper(); meshPts = lm.map(mapper.pt); meshT = nowMs / 1000; }
+    }
+  } catch (e) {
+    if (++inferErrors === 8) recoverTracker(e);
+  }
+}
+async function recoverTracker(e) {
+  console.warn('Tracking kept failing, reinitialising on CPU:', e);
+  ui.toast('Tracking hiccup: switching to the safer CPU mode…');
+  try { tracker.close(); await tracker.initHands(() => {}, true); inferErrors = 0; } catch (err) { ui.toast('Tracking failed. Reload the page and try again.'); }
+}
+function scheduleInference() {
+  if (MOCK) return;
+  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+    const cb = (now) => { if (!running) return; infer(now); video.requestVideoFrameCallback(cb); };
+    video.requestVideoFrameCallback(cb);
+  } else {
+    infer.fallback = true; // rAF loop below calls infer when the video time advanced
+  }
+}
+
+// ---------- mock hands (tests only)
+const mock = { hands: [], face: null, t: 0 };
+if (MOCK) {
+  window.__mock = {
+    // hands: [{pose, cx, cy, size, rot}] in 1280x720 video pixels; face: {cx, top, w, h} in canvas px
+    set(hands, face = null) { mock.hands = hands || []; mock.face = face; },
+    poses: Object.keys(POSES),
+  };
+}
+function mockIngest(nowMs) {
+  const landmarks = [], worldLandmarks = [];
+  for (const h of mock.hands) { const r = placeHand(POSES[h.pose], { cx: h.cx, cy: h.cy, size: h.size ?? 1500, rot: h.rot ?? 0, videoW: 1280, videoH: 720 }); if (h.tweak) for (const [i, [x, y]] of Object.entries(h.tweak)) r.landmarks[i] = { ...r.landmarks[i], x: x / 1280, y: y / 720 }; landmarks.push(r.landmarks); worldLandmarks.push(r.worldLandmarks); }
+  pipeline.ingest({ landmarks, worldLandmarks }, nowMs / 1000, 16 / 9);
+  if (mock.face) { faceBox = mock.face; faceT = nowMs / 1000; }
+}
+
+// ---------- render
+let prevMs = 0, fpsAcc = 0, fpsN = 0, statAcc = 0, lastHandCount = -1;
+function drawBackground() {
+  if (MOCK) {
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#26304f'); g.addColorStop(1, '#3a2147');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; for (let x = 0; x < W; x += 80) ctx.fillRect(x, 0, 2, H);
+    const bars = ['#e0457b', '#35c4a0', '#e0b13a', '#4a7bd9']; bars.forEach((c, i) => { ctx.fillStyle = c; ctx.globalAlpha = 0.5; ctx.fillRect(W * (0.1 + i * 0.22), H * 0.7, W * 0.14, H * 0.2); ctx.globalAlpha = 1; });
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.ellipse(W / 2, H * 0.52, W * 0.13, W * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  ctx.save();
+  if (mapper.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(video, mapper.ox, mapper.oy, mapper.dw, mapper.dh);
+  ctx.restore();
+}
+
+function render(nowMs) {
+  const dt = Math.min(Math.max((nowMs - prevMs) / 1000, 0), 0.1); prevMs = nowMs;
+  const now = nowMs / 1000;
+  if (MOCK) mockIngest(nowMs);
+  else if (infer.fallback && video.currentTime !== lastVideoT) { lastVideoT = video.currentTime; infer(nowMs); }
+  if (!updateMapper()) return;
+
+  const hands = pipeline.project(mapper, now);
+  const events = manager.update(hands, now, { W, H });
+  if (events.length) {
+    engine.dispatch(events, now);
+    for (const e of events) if (e.type === 'gestureStarted' && !HUD_SKIP.has(e.gesture)) ui.showGesture(LABEL[e.gesture] || e.gesture);
+  }
+  frame.W = W; frame.H = H; frame.u = engine.api.u; frame.t = now; frame.dt = dt; frame.hands = hands; frame.mirror = mapper.mirror;
+  frame.face = now - faceT < 0.6 ? faceBox : null;
+  frame.faceMesh = now - meshT < 0.5 ? meshPts : null;
+  engine.update(dt, frame);
+
+  ctx.save();
+  const sh = engine.shakeOffset();
+  if (sh) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.translate(sh.x, sh.y); }
+  drawBackground();
+  if (state.dim > 0) { ctx.fillStyle = `rgba(5,6,16,${state.dim})`; ctx.fillRect(0, 0, W, H); }
+  engine.draw(ctx, frame);
+  engine.post(ctx, frame);
+  ctx.restore();
+
+  if (state.nameTag) {
+    nameTag.update(frame.face, dt, now);
+    nameTag.draw(ctx, state.tagText.trim(), now);
+  }
+  if (state.showDebug && !recorder.active) drawDebug(hands);
+
+  fpsAcc += dt; fpsN++; statAcc += dt;
+  if (fpsAcc > 0.5) { ui.setFps(Math.round(fpsN / fpsAcc)); fpsAcc = fpsN = 0; }
+  if (statAcc > 0.25) {
+    statAcc = 0;
+    if (hands.length !== lastHandCount) {
+      lastHandCount = hands.length;
+      ui.setStatus({ ok: hands.length ? true : null, text: hands.length ? `${hands.length} hand${hands.length > 1 ? 's' : ''} tracked` : 'Show your hands' });
+    }
+    if (recorder.active) ui.setRecording(true, recorder.elapsed);
+  }
+}
+function drawDebug(hands) {
+  ctx.fillStyle = '#22d3ee';
+  for (const h of hands) { for (const p of h.img) { ctx.beginPath(); ctx.arc(p.x, p.y, 3 * engine.api.u + 1, 0, 6.3); ctx.fill(); } }
+  ctx.fillStyle = '#fff'; ctx.font = `${14 * engine.api.u + 8}px system-ui`;
+  ctx.fillText(`${tracker.info.delegate || (MOCK ? 'mock' : '?')} · ${[...manager.hands.values()].map((x) => x.active?.id || '-').join(',')}`, 12, H - 14);
+}
+
+function loop(nowMs) { if (!running) return; requestAnimationFrame(loop); render(nowMs); }
+
+// Deterministic stepping for automated tests (mock + manual only).
+if (MOCK && MANUAL) window.__tick = (n = 1, stepMs = 1000 / 60) => { for (let i = 0; i < n; i++) { virtualNow += stepMs; render(virtualNow); } };
+
+// ---------- actions
+const actions = app.actions;
+actions.set = (key, val) => {
+  state[key] = val;
+  if (key === 'quality') engine.setQuality(val);
+  if (key === 'gain') engine.api.gain = val;
+  if (key === 'aspect' || key === 'res') { if (recorder.active) { ui.toast('Stop recording first.'); state[key] = key === 'aspect' ? state.aspect : state.res; return; } applyStage(); }
+  if (key === 'mic' && val && !navigator.mediaDevices?.getUserMedia) { state.mic = false; ui.toast('Microphone is not available in this browser.'); }
+  if (key === 'nameTag' && val) tracker.initFace().then((ok) => { if (!ok) ui.toast('Name tag needs the face model, which failed to load. Check your connection.'); });
+  persist();
+};
+actions.setEffect = (id, key, val) => { engine.settingsFor(id)[key] = val; persist(); };
+actions.resetEffect = (id) => { const d = EFFECT_BY_ID[id], s = engine.settingsFor(id); Object.assign(s, { intensity: 1, hue: null, trigger: null }); for (const o of d.options || []) s[o.key] = o.default; persist(); };
+actions.toggleEffect = async (id, on) => {
+  const cur = engine.enabled.filter((x) => x !== id);
+  state.preset = null;
+  engine.setEnabled(on ? [...cur, id] : cur);
+  persist(); ui.renderPresets(); ui.renderStrip();
+  if (on) await ensureModelsFor(id);
+};
+async function ensureModelsFor(id) {
+  if (MOCK) return;
+  if (id === 'cheek_pinch') {
+    ui.toast('Loading the face model for Cheek Pinch…', 4000);
+    const ok = await tracker.initMesh() && await tracker.initFace();
+    ui.toast(ok ? 'Cheek Pinch is experimental: pinch on your cheek and pull.' : 'Cheek Pinch needs the face model and it could not load. Check your connection.', 5000);
+  } else if (id === 'rainstorm') await tracker.initFace();
+}
+actions.applyPreset = async (pid) => {
+  const p = PRESETS.find((x) => x.id === pid); if (!p) return;
+  engine.resetAll();
+  for (const [id, over] of Object.entries(p.settings || {})) Object.assign(engine.settingsFor(id), over);
+  engine.setEnabled(p.effects); state.preset = pid;
+  persist(); ui.renderPresets(); ui.renderStrip();
+  for (const id of p.effects) await ensureModelsFor(id);
+};
+actions.resetAll = () => {
+  const keep = state.deviceId;
+  Object.assign(state, DEFAULTS, { deviceId: keep, gain: 1 });
+  engine.settings = {}; engine.setQuality(state.quality); engine.api.gain = 1; engine.setEnabled(state.enabled); applyStage(); persist(); ui.renderAll();
+};
+actions.setCamera = async (deviceId) => {
+  state.deviceId = deviceId; persist();
+  try { await camera.start({ deviceId }); pipeline.reset(); manager.reset(); } catch (e) { ui.toast(friendlyCameraError(e).msg); }
+};
+actions.flip = async () => {
+  const list = app.devices;
+  try {
+    if (list.length > 1) { const i = Math.max(0, list.findIndex((d) => d.deviceId === camera.deviceId)); await camera.start({ deviceId: list[(i + 1) % list.length].deviceId }); }
+    else await camera.start({ facing: camera.facing === 'environment' ? 'user' : 'environment' });
+    pipeline.reset(); manager.reset();
+  } catch (e) { ui.toast(friendlyCameraError(e).msg); }
+};
+
+// ---------- recording
+let counting = false, countTimer = 0;
+async function toggleRecord() {
+  if (recorder.active) { recorder.stop(); return; }
+  if (counting) { clearTimeout(countTimer); counting = false; ui.setCountdown(null); return; }
+  if (!recordingSupported()) { ui.toast('Recording is not supported in this browser. Try Chrome, Edge or Safari 14.1+.', 5000); return; }
+  if (state.mic) { try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach((t) => t.stop()); } catch { state.mic = false; ui.toast('Microphone permission was denied, recording without sound.'); } }
+  counting = true;
+  for (let n = state.countdown; n > 0 && counting; n--) { ui.setCountdown(n); await new Promise((r) => { countTimer = setTimeout(r, 1000); }); }
+  if (!counting) return;
+  counting = false; ui.setCountdown(null);
+  try {
+    recorder.onStop = ({ blob, ext }) => { app.recording = false; ui.setRecording(false); Recorder.download(blob, `hand-fx-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`); ui.toast(`Saved as .${ext}. Check your downloads.`); ui.refreshSettings(); };
+    await recorder.start({ fps: state.fps, res: state.res, mic: state.mic, maxSeconds: state.maxSeconds });
+    app.recording = true; ui.setRecording(true, 0); ui.refreshSettings();
+    const f = pickFormat(state.mic); if (f && f.ext === 'webm') ui.toast('This browser records WebM (MP4 is not available).', 3500);
+  } catch (e) { app.recording = false; ui.setRecording(false); ui.toast(`Could not start recording: ${e.message || e}`, 5000); }
+}
+async function takeShot() { await screenshot(canvas, `hand-fx-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`); ui.toast('Screenshot saved.'); }
+
+// ---------- start / stop
+async function start() {
+  ui.showStart({ mode: 'loading', msg: MOCK ? 'Starting test mode…' : 'Starting camera and loading the hand tracker…' });
+  try {
+    if (!MOCK) {
+      const cam = camera.start({ deviceId: state.deviceId }).catch((e) => { throw Object.assign(new Error(friendlyCameraError(e).msg), { camera: true }); });
+      const trk = tracker.initHands((m) => ui.showStart({ mode: 'loading', msg: m })).catch((e) => { throw Object.assign(new Error(`The hand tracker could not load (${e?.message || e}). It needs an internet connection the first time, to fetch the library and model. Check your connection or any content blocker, then try again.`), { tracker: true }); });
+      await Promise.all([cam, trk]);
+      app.devices = await camera.devices();
+      camera.onEnded = () => { running = false; ui.showStart({ mode: 'error', msg: 'The camera was disconnected. Reconnect it and press Try again.' }); };
+      if (wantFace()) tracker.initFace(); // optional, in the background
+      if (wantMesh()) tracker.initMesh();
+    }
+    prewarmSprites();
+    ready = true; running = true;
+    applyStage(); updateMapper();
+    ui.setFlipVisible(MOCK ? false : (app.devices.length > 1 || matchMedia('(pointer: coarse)').matches));
+    ui.showStudio(); ui.renderAll();
+    ui.setStatus({ ok: null, text: 'Show your hands' });
+    if (!state.guideSeen) { state.guideSeen = true; persist(); ui.toast('Tip: tap ? for the gesture guide, or open the library to switch effects.', 5000); }
+    prevMs = clockNow(); scheduleInference();
+    if (!MANUAL) requestAnimationFrame(loop);
   } catch (e) {
     console.error(e);
-    status.textContent = `Could not start: ${e.message || e}`;
-    $("startBtn").disabled = false;
+    camera.stop(); tracker.close(); ready = false; running = false;
+    ui.showStart({ mode: 'error', msg: e.message || String(e) });
   }
 }
+function stopAll() { running = false; ready = false; if (recorder.active) recorder.stop(); camera.stop(); tracker.close(); pipeline.reset(); manager.reset(); engine.resetAll(); }
 
-$("startBtn").addEventListener("click", start);
-$("fxBtn").addEventListener("click", (e) => {
-  fxMode = (fxMode + 1) % FX_MODES.length;
-  e.target.textContent = `Effects: ${FX_MODES[fxMode]}`;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { if (recorder.active) { recorder.stop(); ui.toast('Recording stopped because the tab was hidden.'); } pipeline.reset(); manager.reset(); return; }
+  if (ready && !MOCK && camera.track && camera.track.readyState !== 'live') { try { await camera.start({ deviceId: state.deviceId }); } catch (e) { ui.showStart({ mode: 'error', msg: friendlyCameraError(e).msg }); } }
 });
-$("recBtn").addEventListener("click", (e) => {
-  if (recorder.active) { recorder.stop(); e.target.textContent = "Record"; e.target.classList.remove("on"); }
-  else { recorder.start(); e.target.textContent = "Stop"; e.target.classList.add("on"); }
-});
+addEventListener('pagehide', () => { camera.stop(); });
+
+// ---------- boot
+ui = createUI(app);
+$('startBtn').addEventListener('click', start);
+$('retryBtn').addEventListener('click', start);
+$('recBtn').addEventListener('click', toggleRecord);
+$('shotBtn').addEventListener('click', takeShot);
+$('clearBtn').addEventListener('click', () => { engine.clearAll(); ui.toast('Cleared.', 1200); });
+$('flipBtn').addEventListener('click', () => actions.flip());
+ui.renderAll();
+if (!recordingSupported()) { $('recBtn').title = 'Recording is not supported in this browser'; }
+if (MOCK) { $('start').querySelector('.lead').textContent = 'Test mode: synthetic camera and hands.'; if (params.has('autostart')) start(); }
+window.__handfx = { state, engine, manager, pipeline, stopAll };

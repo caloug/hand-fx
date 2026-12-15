@@ -1,43 +1,122 @@
 # Hand FX
 
-Webcam hand-tracking animations in the browser. No backend, no build step. Your video never leaves your device.
+Real-time hand-gesture effects in your browser. Show a heart, a peace sign or a clap and your webcam turns it into live effects: hearts, fireworks, rain, balloons, lasers, fire, lightning, magic drawing and more. Record it as a video.
 
-Built with [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe) (hand landmarks) and plain Canvas 2D.
+- **Private:** video is processed on your device. Nothing is uploaded, there is no analytics and no backend.
+- **No build step:** plain ES modules, Canvas 2D, and [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe) for tracking. Works on GitHub Pages.
+- **MIT licensed.**
 
-## Gestures
+> Live: `https://caloug.github.io/hand-fx/` (after enabling GitHub Pages, see [Deploy](#deploy)).
 
-| Gesture | Effect |
-|---|---|
-| Move fingers | Glowing trails on all 5 fingertips |
-| Pinch | Particle burst on pinch, sparkles while held, bigger burst on release |
-| Fist | Embers from the fist |
-| Open palm | Sparkles from the fingertips |
-| Two hands | Energy ball between the palms, grows with distance |
-| Your face | Floating name tag above your head (type any text in the box at the top, empty hides it) |
+## About the "trend" effects
 
-Buttons: **Effects** cycles all / trails / particles / ball. **Record** saves a clip of the canvas (MP4 or WebM depending on browser, no audio).
+Several effects are Hand FX's own live interpretations of looks that circulate on social media (iPhone-style reaction gestures, hand-pinch looks, clap-confetti). Those trends are mostly AI-video templates and Apple's built-in Reactions, not real-time web filters, so this project does not claim to reproduce any of them exactly, and makes no claims about their popularity.
 
-## Run it
+## Gestures and effects
 
-1. Download the model once: `curl -L -o assets/hand_landmarker.task https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task`
-2. Serve the folder: `python -m http.server 8000`
-3. Open `http://localhost:8000` and click **Start camera**.
+| Effect | Category | Gesture (default) |
+|---|---|---|
+| Heart Explosion | Reactions | Heart hands (both hands, thumb tips and index tips touching) |
+| Fireworks | Reactions | Two thumbs up |
+| Rainstorm | Reactions | Two thumbs down |
+| Balloons | Reactions | Peace sign |
+| Laser Burst | Reactions | Rock-on (horns) |
+| Golden Celebration | Reactions | Two peace signs (trigger configurable: heart, clap, hands apart, two thumbs up) |
+| Clap Explosion | Energy | Clap |
+| Energy Ball | Energy | Two open palms; move apart to grow it |
+| Fire Hands | Magic | Fist |
+| Ice Hands | Magic | Open palm |
+| Lightning Hands | Magic | Fast hand movement |
+| Black Hole | Magic | Pinch and hold; release to explode |
+| Portal | Magic | L shape (thumb + index) |
+| Star Dust | Magic | Any visible hand |
+| Magic Drawing | Drawing | Point with the index finger. Styles: neon, fire, lightning, rainbow, galaxy |
+| Finger Lasers | Drawing | Point with the index finger |
+| Hand Trails | Drawing | Any visible hand. Options: style, colours, fingers, fade, width |
+| Glitch Transition | Funny | Swipe an open palm sideways, or cover the camera |
+| Cheek Pinch | Experimental | Pinch on your cheek and pull (needs the face model) |
 
-Camera access needs `https` or `localhost`. GitHub Pages is https.
+Presets: **Reactions, Wizard, Neon Creator, Galaxy, Chaos, Celebration**. Every effect has intensity, colour and effect-specific options in the library (**Tune**). The in-app gesture guide (**?**) lists every gesture and which effects use it.
 
-If the model file is missing, the app falls back to loading it from Hugging Face.
+Also recognised, for building new effects: thumbs down/up, L shape, hands together/apart, hand approaching, swipe left/right, cover.
 
-## Structure
+## Using it
 
-- `src/tracker.js` MediaPipe setup for hands and face (pinned 1.4.0, GPU then CPU fallback)
-- `src/smooth.js` One Euro filter per landmark
-- `src/gestures.js` pinch (with hysteresis), fist, open palm, palm center
-- `src/effects/` one file per effect
-- `src/record.js` canvas recording
+1. Press **Start camera** and allow access. The tracking library and model download once from a CDN / model host (needs internet), then run locally.
+2. Pick a preset or open the library to switch effects on and off.
+3. Press the red button to record. Options (Settings): format **9:16, 1:1, 16:9, 4:3**, **720p/1080p**, **24/30/60 fps**, countdown, auto-stop, optional microphone (off by default, asks permission). The recording contains only the camera picture and effects, never the interface. MP4 is used where the browser supports it, otherwise WebM, with the matching file extension.
+4. The camera button takes a PNG screenshot. The trash button clears drawings.
+5. Optional floating name tag above your head (Settings → Name tag) using face detection.
 
-## Ideas to add
+## Run locally
 
-Swipe to change effect, clap burst, pinch-to-draw lines, Three.js layer for a 3D object in your palm, glitch strip between two pinched hands.
+```bash
+npm run serve      # python3 -m http.server 8000
+```
+
+Open `http://localhost:8000`. The camera needs `https://` or `localhost`.
+
+Optional: to avoid downloading the model at runtime, put the model files next to the app and they are used first:
+`assets/hand_landmarker.task` (and optionally `assets/blaze_face_short_range.tflite`, `assets/face_landmarker.task`):
+
+```bash
+curl -L -o assets/hand_landmarker.task https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task
+```
+
+## Deploy
+
+GitHub Pages: repo **Settings → Pages → Build and deployment → Deploy from a branch → `main` / root**. No build needed.
+
+## How it works
+
+```
+camera.js ──► tracker.js (MediaPipe: hands, face detector, optional face landmarks)
+                 │  runs on each new video frame (requestVideoFrameCallback, rAF fallback)
+                 ▼
+            hands.js   stable ids, One-Euro smoothing, projection to canvas pixels
+                 ▼
+         gestures.js   pose classification (size/rotation-invariant, world landmarks)
+   gestureManager.js   hysteresis, dwell, cooldown, loss recovery -> events:
+                       gestureStarted / gestureHeld / gestureReleased / gestureLost
+                 ▼
+      effectEngine.js  dispatches events to the effects that listen for them
+     effectRegistry.js effects, categories, presets (add a file + one line to add an effect)
+        effects/*.js   one file per effect, all drawing into the shared canvas
+                 ▼
+            main.js    render loop with delta time, record.js records the canvas only
+```
+
+Rendering and inference are decoupled: tracking runs on new video frames, drawing runs every animation frame from the latest tracked hands. Particles come from one pooled system (no per-frame allocation, hard cap). GPU delegate is tried first with CPU fallback, and tracking re-initialises on CPU if it keeps failing. Quality (Low/Medium/High) scales particle counts and halves the tracking rate on Low.
+
+## Tests
+
+```bash
+npm test                # 31 automated tests (Node 18+, no dependencies)
+```
+
+- `tests/gestures.test.mjs`: pose classification on synthetic hands (rotations, sizes, noise, pairs).
+- `tests/manager.test.mjs`: events, dwell, flicker, dropouts, loss, swipe, clap.
+- `tests/engine.test.mjs`: registry integrity, event dispatch, cooldowns, trigger overrides, every effect runs, recording sizes and format probing.
+- `tests/e2e/*.mjs` (optional, needs `playwright-core` + Chrome): open `?mock` mode (synthetic hands, fake camera, no network), screenshot every effect, check layouts at 390/430/768/1024/1440 px and record a real MP4/WebM.
+
+`?mock` (add `&manual` to step time with `window.__tick(n)`, `&autostart` to skip the start screen) is a test mode only.
+
+## What has and has not been verified
+
+Automated and verified: gesture classification and state machines on **synthetic** hand data; effect code paths; layouts at the five widths above in headless Chrome; MP4 recording in headless Chrome (H.264, correct size, no UI in the frames).
+
+**Needs testing on real devices** (not claimed as tested): thresholds with real hands and real webcams in varied light; actual frame rates on phones and low-end laptops; the live MediaPipe model loading in browsers; Safari / Firefox / iOS recording and camera behaviour; the face detector / landmark model URLs; Cheek Pinch (cheek landmark indices are an unverified assumption, so it is marked **experimental**); microphone recording; camera switching on phones.
+
+## Browser support and troubleshooting
+
+Best in current Chrome and Edge, then Safari 14.1+ (recording falls back to MP4/H.264) and Firefox (WebM). Mobile browsers work but weaker phones should use Quality: Low.
+
+- **Camera blocked:** allow it in the address-bar lock icon, then press *Try again*.
+- **Camera busy:** close other tabs or apps using it.
+- **Tracker won't load:** needs internet the first time; check content blockers. Or place the model in `assets/` (see above).
+- **Low frame rate:** Settings → Quality → Low, 720p, fewer effects on at once.
+- **Gestures misfire:** good front light, keep the hand inside the frame, show the full hand. Turn on *Show hand points* in Settings to see what is tracked.
+- **No MP4:** your browser records WebM; convert with any video tool if needed.
 
 ## License
 

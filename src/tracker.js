@@ -1,27 +1,44 @@
-import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/vision_bundle.mjs";
+import { FilesetResolver, HandLandmarker, FaceDetector } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/vision_bundle.mjs";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
-const MODEL_LOCAL = "./assets/hand_landmarker.task";
-const MODEL_REMOTE = "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task";
+const HAND_LOCAL = "./assets/hand_landmarker.task";
+const HAND_REMOTE = "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task";
+const FACE_LOCAL = "./assets/blaze_face_short_range.tflite";
+const FACE_REMOTE = "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 
-async function create(vision, modelAssetPath, delegate) {
-  return HandLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetPath, delegate },
-    runningMode: "VIDEO",
-    numHands: 2,
-  });
-}
-
-export async function createTracker() {
-  const vision = await FilesetResolver.forVisionTasks(WASM);
+// Try each model location, GPU first then CPU, and return the first that loads.
+async function firstThatLoads(models, make) {
   let lastErr;
-  // Try the local model first, then the remote one; GPU first, then CPU.
-  for (const model of [MODEL_LOCAL, MODEL_REMOTE]) {
+  for (const model of models) {
     for (const delegate of ["GPU", "CPU"]) {
-      try { return await create(vision, model, delegate); } catch (e) { lastErr = e; }
+      try { return await make(model, delegate); } catch (e) { lastErr = e; }
     }
   }
   throw lastErr;
+}
+
+export async function createTrackers() {
+  const vision = await FilesetResolver.forVisionTasks(WASM);
+
+  const hands = await firstThatLoads([HAND_LOCAL, HAND_REMOTE], (modelAssetPath, delegate) =>
+    HandLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath, delegate },
+      runningMode: "VIDEO",
+      numHands: 2,
+    }));
+
+  // Face detection is optional: if it fails, the hand effects still work.
+  let face = null;
+  try {
+    face = await firstThatLoads([FACE_LOCAL, FACE_REMOTE], (modelAssetPath, delegate) =>
+      FaceDetector.createFromOptions(vision, {
+        baseOptions: { modelAssetPath, delegate },
+        runningMode: "VIDEO",
+      }));
+  } catch (e) {
+    console.warn("Face detector failed to load:", e);
+  }
+  return { hands, face };
 }
 
 export function detect(landmarker, video, lastTime) {

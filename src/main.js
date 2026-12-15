@@ -1,4 +1,5 @@
-import { createTracker, detect } from "./tracker.js";
+import { createTrackers, detect } from "./tracker.js";
+import { NameTag, faceBoxToCanvas } from "./effects/nametag.js";
 import { HandSmoother } from "./smooth.js";
 import { TIPS, PinchState, palmCenter, isFist, isOpenPalm } from "./gestures.js";
 import { Particles } from "./effects/particles.js";
@@ -20,7 +21,15 @@ const lastTime = { t: -1 };
 const FX_MODES = ["all", "trails", "particles", "ball"];
 let fxMode = 0;
 
-let W = 0, H = 0, landmarker;
+const nameTag = new NameTag();
+const tagInput = $("tagInput");
+try { tagInput.value = localStorage.getItem("handfx-name") ?? tagInput.value; } catch {}
+tagInput.addEventListener("input", () => {
+  try { localStorage.setItem("handfx-name", tagInput.value); } catch {}
+});
+let faceRes = null, newFrames = 0;
+
+let W = 0, H = 0, landmarker, faceDetector;
 
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -63,7 +72,11 @@ function frame(nowMs) {
   const res = detect(landmarker, video, lastTime);
   if (res) {
     hands = res.landmarks.slice(0, 2).map((lm, i) => smoothers[i].apply(lm, dt).map(m.pt));
+    // Faces move slowly, so detect on every other camera frame to save time.
+    if (faceDetector && ++newFrames % 2 === 0) faceRes = faceDetector.detectForVideo(video, nowMs);
   }
+  nameTag.update(faceBoxToCanvas(faceRes, m, video.videoWidth), dt, now);
+  faceRes = null; // use each result once; the tag fades out if faces stop arriving
 
   drawVideo(m);
 
@@ -89,6 +102,7 @@ function frame(nowMs) {
   trails.draw(ctx, now);
   particles.draw(ctx);
   if (useBall && hands.length === 2) drawEnergyBall(ctx, palmCenter(hands[0]), palmCenter(hands[1]), now);
+  nameTag.draw(ctx, tagInput.value.trim(), now);
 
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { $("fps").textContent = `${Math.round(fpsN / fpsAcc)} fps`; fpsAcc = fpsN = 0; }
@@ -98,7 +112,7 @@ async function start() {
   $("startBtn").disabled = true;
   status.textContent = "Loading hand tracker...";
   try {
-    landmarker = await createTracker();
+    ({ hands: landmarker, face: faceDetector } = await createTrackers());
     status.textContent = "Asking for camera...";
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },

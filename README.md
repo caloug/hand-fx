@@ -13,6 +13,7 @@ Built with [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe) (hand 
 | Fist | Embers from the fist |
 | Open palm | Sparkles from the fingertips |
 | Two hands | Energy ball between the palms, grows with distance |
+| Your face | Floating name tag above your head (type any text in the box at the top, empty hides it) |
 
 Buttons: **Effects** cycles all / trails / particles / ball. **Record** saves a clip of the canvas (MP4 or WebM depending on browser, no audio).
 
@@ -28,7 +29,7 @@ If the model file is missing, the app falls back to loading it from Hugging Face
 
 ## Structure
 
-- `src/tracker.js` MediaPipe setup (pinned 1.4.0, GPU then CPU fallback)
+- `src/tracker.js` MediaPipe setup for hands and face (pinned 1.4.0, GPU then CPU fallback)
 - `src/smooth.js` One Euro filter per landmark
 - `src/gestures.js` pinch (with hysteresis), fist, open palm, palm center
 - `src/effects/` one file per effect

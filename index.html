@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hand FX</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <video id="cam" playsinline muted></video>
+
+  <div id="start">
+    <h1>Hand FX</h1>
+    <p>Your camera video is processed in your browser only.</p>
+    <button id="startBtn">Start camera</button>
+    <p id="status"></p>
+  </div>
+
+  <div id="hud" hidden>
+    <span id="fps">-- fps</span>
+    <button id="recBtn">Record</button>
+    <button id="fxBtn">Effects: all</button>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

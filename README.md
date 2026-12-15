@@ -88,6 +88,11 @@ camera.js ──► tracker.js (MediaPipe: hands, face detector, optional face l
 
 Rendering and inference are decoupled: tracking runs on new video frames, drawing runs every animation frame from the latest tracked hands. Particles come from one pooled system (no per-frame allocation, hard cap). GPU delegate is tried first with CPU fallback, and tracking re-initialises on CPU if it keeps failing. Quality (Low/Medium/High) scales particle counts and halves the tracking rate on Low.
 
+## Realism architecture
+
+Effects are composited in layers so they can sit between the camera footage and the fingers:
+camera, 'behind' effects, hand cut-out from the footage, 'front' effects, light spill. An effect opts in with `layers: ['behind', 'front']` in its definition and receives `draw(ctx, frame, layer)`. Every tracked hand carries `hand.frame` (palm axes, normal, roll, tilt, fingertip anchors, `attach()`). Effects emit light with `api.light.spill(...)`. Open the app with `?debug=realism` to see the axes, fingertip anchors, velocity, hand mask and layer assignments. The mask comes from hand landmarks, so it is approximate; see CHANGELOG for limits.
+
 ## Tests
 
 ```bash

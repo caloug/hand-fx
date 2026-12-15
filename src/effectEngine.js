@@ -1,6 +1,7 @@
 // Owns the particle pool, the active effect instances, and the event -> effect dispatch.
 import { ParticlePool } from './fx/particles.js';
 import { EFFECTS, EFFECT_BY_ID } from './effectRegistry.js';
+import { LightField } from './fx/light.js';
 
 export const QUALITY = { low: 0.4, medium: 0.7, high: 1.0 };
 
@@ -14,7 +15,7 @@ export class EffectEngine {
     this.shakeAmt = 0;
     this.flashes = [];
     this.api = {
-      pool: this.pool, W: 1280, H: 720, u: 0.72, q: QUALITY.medium, gain: 1,
+      pool: this.pool, light: new LightField(), W: 1280, H: 720, u: 0.72, q: QUALITY.medium, gain: 1,
       shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     };
   }
@@ -78,15 +79,22 @@ export class EffectEngine {
 
   update(dt, frame) {
     this.pool.update(dt);
+    this.api.light.begin();
     for (const id of this.order || []) this.instances.get(id).update(dt, frame);
     this.shakeAmt *= Math.pow(0.001, dt); // decays to ~0 within a second
     if (this.shakeAmt < 0.3) this.shakeAmt = 0;
   }
 
-  // Effects first (in registry order), shared particles last so they sit on top.
-  draw(ctx, frame) {
-    for (const id of this.order || []) this.instances.get(id).draw(ctx, frame);
-    this.pool.draw(ctx);
+  // True when something is drawn on the 'behind' layer, so the hand cut-out has to be composited this frame.
+  get needsForeground() {
+    for (const i of this.instances.values()) if (i.layers.includes('behind') && i.active) return true;
+    return false;
+  }
+
+  // Effects first (in registry order), shared particles last so they sit on top. layer: 'behind' | 'front'.
+  draw(ctx, frame, layer = 'front') {
+    for (const id of this.order || []) { const i = this.instances.get(id); if (i.layers.includes(layer)) i.draw(ctx, frame, layer); }
+    if (layer === 'front') this.pool.draw(ctx);
   }
 
   post(ctx, frame) {

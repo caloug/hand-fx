@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased - Realism overhaul, phase 1 (AR foundation)
+
+Added
+- `src/handFrame.js`: a local coordinate frame per hand (palm axes, surface normal, roll, tilt, true palm length, fingertip anchors and directions) and `frame.attach(x, y, z)`, which places a point in palm-length units relative to the hand with foreshortening and a gentle weak-perspective scale. Available on every hand as `hand.frame`. Built from the existing smoothed image and world landmarks.
+- Depth layers: effects declare `layers: ['behind', 'front']`. The 'behind' layer is drawn first, then the hand is cut out of the camera footage and composited over it (`src/fx/compositor.js`), then the 'front' layer. The cut-out pass runs only while a behind-layer effect is on screen and only over the area the hands cover.
+- Hand mask from landmarks: capsules along every finger plus the palm polygon, rendered at quarter resolution (soft edge), smoothed over time with less smoothing when the hand moves fast.
+- Camera-aware light (`src/fx/light.js`): the footage is probed on a 32x18 grid every 4th frame for brightness, colour and contrast. Effects emit light with `api.light.spill(x, y, r, hue, strength)`; it is added faintly to the scene and more strongly to skin only. Spill strength follows scene exposure.
+- Energy Ball and Portal now draw behind the fingers and light the hands.
+- Development overlays: open the page with `?debug=realism` (or a list of `axes,tips,vel,mask,layers`). Off by default, never drawn while recording.
+- Tests: hand frame (rotation, tilt, mirroring, degenerate input), light probe, layer dispatch, and a headless occlusion check (`tests/e2e/realism.mjs`).
+
+Limits
+- The hand mask is an approximation of the silhouette from landmarks, not a segmentation. It ignores the forearm. Person segmentation is not enabled: the model cannot be downloaded in the build sandbox, so it is not validated. The compositor already accepts a person mask (`setPerson`).
+- Whether the palm or the back of the hand faces the camera is not resolved yet. The frame's normal always points toward the viewer.
+
 ## Unreleased - Interface redesign
 
 Changed

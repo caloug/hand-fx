@@ -1,6 +1,7 @@
 // Turns raw MediaPipe results into stable hands: persistent ids, smoothing, canvas-pixel projection.
 import { OneEuro } from './smooth.js';
 import { dist2 } from './util.js';
+import { computeHandFrame } from './handFrame.js';
 
 const VISIBLE_FOR = 0.14; // seconds a hand stays "visible" after its last detection (covers one missed frame)
 
@@ -82,7 +83,7 @@ export class HandPipeline {
       const sgn = m.mirror ? -1 : 1;
       const vel = { x: tr.vel.x * m.dw * sgn, y: tr.vel.y * m.dh };
       out.push({
-        id: tr.id, img, world: tr.wl, S,
+        id: tr.id, img, world: tr.wl, S, frame: computeHandFrame(img, tr.wl, sgn),
         palm: { x: px / ids.length, y: py / ids.length },
         dir: { x: dx / dl, y: dy / dl },
         vel, speed: Math.hypot(vel.x, vel.y),

@@ -40,4 +40,10 @@ export class Effect {
   clear() {}         // user pressed "clear"
   reset() {}         // effect deselected or camera stopped: drop all state
   get hasPost() { return false; }
+  // Depth layers this effect draws into: 'behind' (under the hands: fingers occlude it) and/or 'front'.
+  // draw(ctx, frame, layer) is called once per declared layer. Effects without a declaration draw in 'front'.
+  get layers() { return this.def.layers || ['front']; }
+  // False when the effect has nothing on screen: lets the compositor skip the hand cut-out pass.
+  get active() { return true; }
+  get light() { return this.api.light; }
 }

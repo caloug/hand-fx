@@ -14,6 +14,9 @@ import { createUI } from './ui.js';
 import { LABEL, HUD_SKIP } from './gestureInfo.js';
 import { prewarmSprites } from './fx/particles.js';
 import { placeHand, POSES } from './dev/syntheticHands.js';
+import { Compositor } from './fx/compositor.js';
+import { handShape, drawHandShape } from './handFrame.js';
+import { debugFlags, drawRealismDebug } from './dev/debugOverlay.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -32,6 +35,9 @@ const tracker = new Tracker();
 const camera = new Camera(video);
 const recorder = new Recorder(canvas);
 const nameTag = new NameTag();
+const compositor = new Compositor();
+const DEBUG = debugFlags(params);          // ?debug=realism: development overlays, never in normal use
+let lastHands = [];
 
 engine.loadSettings(state.effects);
 engine.setQuality(state.quality);
@@ -58,7 +64,7 @@ function persist() { state.effects = engine.settings; state.enabled = engine.ena
 function applyStage() {
   const { W: w, H: h } = stageSize(state.aspect, state.res);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; engine.resetAll(); }
-  W = w; H = h; engine.setSize(W, H); fit();
+  W = w; H = h; engine.setSize(W, H); compositor.resize(W, H); fit();
 }
 function fit() {
   const wrap = $('stageWrap').getBoundingClientRect(), pad = innerWidth >= 1024 ? 0 : 0;
@@ -136,19 +142,22 @@ function mockIngest(nowMs) {
 
 // ---------- render
 let prevMs = 0, fpsAcc = 0, fpsN = 0, statAcc = 0, lastHandCount = -1;
-function drawBackground() {
+function drawBackground(c = ctx) {
   if (MOCK) {
-    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2a2d33'); g.addColorStop(1, '#1c1d21');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(255,255,255,.06)'; for (let x = 0; x < W; x += 80) ctx.fillRect(x, 0, 2, H);
-    const bars = ['#e0457b', '#35c4a0', '#e0b13a', '#4a7bd9']; bars.forEach((c, i) => { ctx.fillStyle = c; ctx.globalAlpha = 0.5; ctx.fillRect(W * (0.1 + i * 0.22), H * 0.7, W * 0.14, H * 0.2); ctx.globalAlpha = 1; });
-    ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.ellipse(W / 2, H * 0.52, W * 0.13, W * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2a2d33'); g.addColorStop(1, '#1c1d21');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.06)'; for (let x = 0; x < W; x += 80) c.fillRect(x, 0, 2, H);
+    const bars = ['#e0457b', '#35c4a0', '#e0b13a', '#4a7bd9']; bars.forEach((col, i) => { c.fillStyle = col; c.globalAlpha = 0.5; c.fillRect(W * (0.1 + i * 0.22), H * 0.7, W * 0.14, H * 0.2); c.globalAlpha = 1; });
+    c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.ellipse(W / 2, H * 0.52, W * 0.13, W * 0.17, 0, 0, Math.PI * 2); c.fill();
+    // Synthetic skin so occlusion is visible in tests: same landmarks as the mask, slightly fatter, like a real hand.
+    c.fillStyle = c.strokeStyle = '#c28a68';
+    for (const h of lastHands) drawHandShape(c, handShape(h.img, h.frame.unit, 1.08));
     return;
   }
-  ctx.save();
-  if (mapper.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(video, mapper.ox, mapper.oy, mapper.dw, mapper.dh);
-  ctx.restore();
+  c.save();
+  if (mapper.mirror) { c.translate(W, 0); c.scale(-1, 1); }
+  c.drawImage(video, mapper.ox, mapper.oy, mapper.dw, mapper.dh);
+  c.restore();
 }
 
 function render(nowMs) {
@@ -158,7 +167,7 @@ function render(nowMs) {
   else if (infer.fallback && video.currentTime !== lastVideoT) { lastVideoT = video.currentTime; infer(nowMs); }
   if (!updateMapper()) return;
 
-  const hands = pipeline.project(mapper, now);
+  const hands = pipeline.project(mapper, now); lastHands = hands;
   const events = manager.update(hands, now, { W, H });
   if (events.length) {
     engine.dispatch(events, now);
@@ -174,7 +183,14 @@ function render(nowMs) {
   if (sh) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.translate(sh.x, sh.y); }
   drawBackground();
   if (state.dim > 0) { ctx.fillStyle = `rgba(5,6,16,${state.dim})`; ctx.fillRect(0, 0, W, H); }
-  engine.draw(ctx, frame);
+  engine.api.light.probe(canvas, W, H);
+  compositor.update(hands, dt);
+  engine.draw(ctx, frame, 'behind');
+  if (engine.needsForeground) {
+    compositor.foreground(ctx, (c) => { drawBackground(c); if (state.dim > 0) { c.fillStyle = `rgba(5,6,16,${state.dim})`; c.fillRect(0, 0, W, H); } }, now);
+  }
+  engine.draw(ctx, frame, 'front');
+  compositor.spill(ctx, engine.api.light);
   engine.post(ctx, frame);
   ctx.restore();
 
@@ -183,6 +199,10 @@ function render(nowMs) {
     nameTag.draw(ctx, state.tagText.trim(), now);
   }
   if (state.showDebug && !recorder.active) drawDebug(hands);
+  if (DEBUG && !recorder.active) {
+    if (DEBUG.has('mask')) compositor.debugMask(ctx);
+    drawRealismDebug(ctx, frame, DEBUG, { layers: [...engine.instances].map(([id, i]) => `${id}: ${i.layers.join('+')}${i.active ? '' : ' (idle)'}`) });
+  }
 
   fpsAcc += dt; fpsN++; statAcc += dt;
   if (fpsAcc > 0.5) { ui.setFps(Math.round(fpsN / fpsAcc)); fpsAcc = fpsN = 0; }
@@ -328,4 +348,4 @@ $('flipBtn').addEventListener('click', () => actions.flip());
 ui.renderAll();
 if (!recordingSupported()) { $('recBtn').title = 'Recording is not supported in this browser'; }
 if (MOCK) { $('start').querySelector('.lead').textContent = 'Test mode with a synthetic camera and hands.'; if (params.has('autostart')) start(); }
-window.__handfx = { state, engine, manager, pipeline, stopAll };
+window.__handfx = { state, engine, manager, pipeline, compositor, stopAll };

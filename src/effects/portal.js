@@ -8,6 +8,7 @@ export const def = {
   description: 'An orange-and-blue swirling portal opens between your thumb and index finger.',
   trigger: 'L shape (thumb + index)', triggers: ['l_shape'], cooldown: 0, perf: 2, hue: 25, icon: 'portal',
   hint: 'Make an L with thumb and index finger, other fingers curled.',
+  layers: ['behind', 'front'],
 };
 
 export class Portal extends Effect {
@@ -32,9 +33,12 @@ export class Portal extends Effect {
     }
   }
 
-  draw(ctx) {
+  get active() { return this.p.size > 0; }
+
+  draw(ctx, frame, layer) {
     for (const p of this.p.values()) {
       if (!p.c || p.r < 6) continue;
+      if (layer === 'front') { if (this.light) { this.light.spill(p.c.x - p.r * 0.4, p.c.y, p.r * 2.4, 25, 0.35 * p.a); this.light.spill(p.c.x + p.r * 0.4, p.c.y, p.r * 2.4, 205, 0.35 * p.a); } continue; }
       const r = p.r * easeOutBack(Math.min(1, p.age / 0.4)) * p.a, c = p.c;
       ctx.globalCompositeOperation = 'lighter';
       glow(ctx, c.x - r * 0.3, c.y, r * 2.2, 25, 0.22 * p.a); glow(ctx, c.x + r * 0.3, c.y, r * 2.2, 205, 0.22 * p.a);

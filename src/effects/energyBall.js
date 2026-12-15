@@ -7,6 +7,7 @@ export const def = {
   description: 'A plasma sphere floats between your palms. Move your hands apart to grow it.',
   trigger: 'Two open palms', triggers: ['double_palm'], cooldown: 0, perf: 2, hue: 195, icon: 'orb',
   hint: 'Hold both hands open, palms facing the camera.',
+  layers: ['behind', 'front'],
 };
 
 export class EnergyBall extends Effect {
@@ -46,34 +47,44 @@ export class EnergyBall extends Effect {
   centre() { return { x: (this.A.palm.x + this.B.palm.x) / 2, y: (this.A.palm.y + this.B.palm.y) / 2 }; }
   radius() { return clamp(dist2(this.A.palm, this.B.palm) * 0.27, 36 * this.u, 210 * this.u); }
 
-  draw(ctx) {
+  get active() { return this.a >= 0.01; }
+
+  draw(ctx, frame, layer) {
     if (this.a < 0.01 || !this.A || !this.B) return;
     const u = this.u, c = this.centre(), r = this.radius() * easeOutBack(this.a) * (1 + 0.05 * Math.sin(this.t * 13));
-    const h0 = this.hue(0);
-    ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, c.x, c.y, r * 3.3, h0, 0.5 * this.a);
-    glow(ctx, c.x, c.y, r * 1.9, h0 + 15, 0.8 * this.a);
-    // hot core
-    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
-    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, hsl(h0, 100, 78, 0.95)); g.addColorStop(0.8, hsl(h0 + 20, 100, 55, 0.55)); g.addColorStop(1, hsl(h0 + 30, 100, 50, 0));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); ctx.fill();
-    // swirling plasma arcs
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 8; i++) {
-      const sp = (i % 2 ? -1 : 1) * (1.2 + i * 0.35), a0 = this.t * sp + i * 1.7, rr = r * (0.45 + (i % 4) * 0.17);
-      ctx.strokeStyle = hsl(h0 + 25 * (i % 3) - 10, 100, 78, 0.55 * this.a); ctx.lineWidth = (2 + (i % 3)) * u;
-      ctx.beginPath(); ctx.arc(c.x, c.y, rr, a0, a0 + 0.9 + (i % 3) * 0.5); ctx.stroke();
+    const h0 = this.hue(0), ex = this.light ? this.light.exposure : 1;
+    if (layer === 'behind') {
+      // The sphere body sits behind the fingers: the compositor draws the hand over it.
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, c.x, c.y, r * 3.3, h0, 0.5 * this.a * ex);
+      glow(ctx, c.x, c.y, r * 1.9, h0 + 15, 0.8 * this.a * ex);
+      const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, hsl(h0, 100, 78, 0.95)); g.addColorStop(0.8, hsl(h0 + 20, 100, 55, 0.55)); g.addColorStop(1, hsl(h0 + 30, 100, 50, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); ctx.fill();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 8; i++) {
+        const sp = (i % 2 ? -1 : 1) * (1.2 + i * 0.35), a0 = this.t * sp + i * 1.7, rr = r * (0.45 + (i % 4) * 0.17);
+        ctx.strokeStyle = hsl(h0 + 25 * (i % 3) - 10, 100, 78, 0.55 * this.a); ctx.lineWidth = (2 + (i % 3)) * u;
+        ctx.beginPath(); ctx.arc(c.x, c.y, rr, a0, a0 + 0.9 + (i % 3) * 0.5); ctx.stroke();
+      }
+      for (const b of this.bolts) neonStroke(ctx, b.pts, b.w * u, h0 + 10, this.a);
+      ctx.globalCompositeOperation = 'source-over';
+      return;
     }
-    // bolts
-    for (const b of this.bolts) neonStroke(ctx, b.pts, b.w * u, h0 + 10, this.a);
-    // orbiting motes
+    // Front layer: orbiting motes, and the light the sphere casts on the hands and the room.
+    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 10; i++) {
       const a = this.t * (0.9 + (i % 3) * 0.4) + (i * TAU) / 10, rr = r * (1.25 + 0.15 * Math.sin(this.t * 3 + i));
       glow(ctx, c.x + Math.cos(a) * rr, c.y + Math.sin(a) * rr, 7 * u, h0 + 30, 0.9 * this.a);
     }
-    glow(ctx, this.A.palm.x, this.A.palm.y, this.A.S * 0.9, h0, 0.55 * this.a);
-    glow(ctx, this.B.palm.x, this.B.palm.y, this.B.S * 0.9, h0, 0.55 * this.a);
     ctx.globalCompositeOperation = 'source-over';
+    if (this.light) {
+      this.light.spill(c.x, c.y, r * 3.2, h0, 0.55 * this.a);
+      for (const h of [this.A, this.B]) {
+        const d = Math.max(0, 1 - dist2(h.palm, c) / (r * 3.6)); // closer palms catch more light
+        this.light.spill(h.palm.x, h.palm.y, h.S * 1.5, h0, 0.7 * this.a * d);
+      }
+    }
   }
 
   reset() { this.on = false; this.a = 0; this.bolts = []; }

@@ -29,9 +29,9 @@ test('light: spill requests are collected per frame and ignore negligible ones',
 
 test('engine: layers decide what is drawn where, and the foreground pass is only needed while a behind effect is active', () => {
   const e = new EffectEngine(); e.setSize(1280, 720);
-  e.setEnabled(['energy_ball', 'fireworks']);
+  e.setEnabled(['kamehameha', 'fireworks']);
   const calls = []; const stub = { globalCompositeOperation: '', globalAlpha: 1 };
-  const eb = e.instances.get('energy_ball'), fw = e.instances.get('fireworks');
+  const eb = e.instances.get('kamehameha'), fw = e.instances.get('fireworks');
   eb.draw = (c, f, l) => calls.push(`eb:${l}`); fw.draw = (c, f, l) => calls.push(`fw:${l}`);
   assert.deepEqual(eb.layers, ['behind', 'front']); assert.deepEqual(fw.layers, ['front']);
   assert.equal(e.needsForeground, false, 'idle energy ball needs no cut-out');

@@ -1,6 +1,6 @@
 # Hand FX
 
-Real-time hand-gesture effects in your browser. Show a heart, a peace sign or a clap and your webcam turns it into live effects: hearts, fireworks, rain, balloons, lasers, fire, lightning, magic drawing and more. Record it as a video.
+Real-time hand-gesture effects in your browser. Show a heart or a clap and your webcam turns it into live effects: hearts, fireworks, rain, lasers, fire, lightning, magic drawing, a Kamehameha, a 3D model viewer on your palm, a vanishing act and more. Record it as a video.
 
 - **Private:** video is processed on your device. Nothing is uploaded, there is no analytics and no backend.
 - **No build step:** plain ES modules, Canvas 2D, and [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe) for tracking. Works on GitHub Pages.
@@ -19,11 +19,12 @@ Several effects are Hand FX's own live interpretations of looks that circulate o
 | Heart Explosion | Reactions | Heart hands (both hands, thumb tips and index tips touching) |
 | Fireworks | Reactions | Two thumbs up |
 | Rainstorm | Reactions | Two thumbs down |
-| Balloons | Reactions | Peace sign |
 | Laser Burst | Reactions | Rock-on (horns) |
 | Golden Celebration | Reactions | Two peace signs (trigger configurable: heart, clap, hands apart, two thumbs up) |
 | Clap Explosion | Energy | Clap |
-| Energy Ball | Energy | Two open palms; move apart to grow it |
+| Kamehameha | Energy | Two open palms; move apart to grow it; fades out slowly when you let go |
+| 3D viewer | Magic | Hold a hand flat and level. Shows a 3D model above it. Upload your own (STL, STEP, OBJ, GLB, PLY) for the left and right side of the screen in the effect settings |
+| Vanish | Magic | Peace sign (toggle). Capture the empty background first in the effect settings; keep the camera still |
 | Fire Hands | Magic | Fist |
 | Ice Hands | Magic | Open palm |
 | Lightning Hands | Magic | Fast hand movement |
@@ -108,7 +109,7 @@ npm test                # 31 automated tests (Node 18+, no dependencies)
 
 ## What has and has not been verified
 
-Automated and verified: gesture classification and state machines on **synthetic** hand data; effect code paths; layouts at the five widths above in headless Chrome; MP4 recording in headless Chrome (H.264, correct size, no UI in the frames).
+Automated and verified (3D viewer and Vanish included, on synthetic hands and a synthetic background; STL and STEP loading tested with real files, STEP through the bundled OpenCascade WASM): gesture classification and state machines on **synthetic** hand data; effect code paths; layouts at the five widths above in headless Chrome; MP4 recording in headless Chrome (H.264, correct size, no UI in the frames).
 
 **Needs testing on real devices** (not claimed as tested): thresholds with real hands and real webcams in varied light; actual frame rates on phones and low-end laptops; the live MediaPipe model loading in browsers; Safari / Firefox / iOS recording and camera behaviour; the face detector / landmark model URLs; Cheek Pinch (cheek landmark indices are an unverified assumption, so it is marked **experimental**); microphone recording; camera switching on phones.
 
@@ -123,6 +124,11 @@ Best in current Chrome and Edge, then Safari 14.1+ (recording falls back to MP4/
 - **Gestures misfire:** good front light, keep the hand inside the frame, show the full hand. Turn on *Show hand points* in Settings to see what is tracked.
 - **No MP4:** your browser records WebM; convert with any video tool if needed.
 
+## 3D viewer and Vanish
+
+- **Viewer**: three.js (MIT) and occt-import-js (LGPL-2.1, wraps OpenCascade) are vendored in `vendor/`, so nothing is fetched from a CDN. Loaders are imported only when a model is first shown. Uploaded files are read in the browser, kept in this browser's IndexedDB so they survive a reload, and never sent anywhere. STEP/IGES files are converted to a mesh on load; very large files can take a few seconds.
+- **Vanish**: there is no person-segmentation model here. You capture one picture of the empty background (5 second countdown, you step out of the frame); the effect then replaces whatever differs from that picture with it. This needs a fixed camera and steady light, and clothes that match the wall leave holes. The picture is kept in memory only.
+
 ## License
 
 MIT
@@ -132,3 +138,4 @@ MIT
 - Interface design pass follows the [unslop](https://github.com/heydamir/unslop) skill by Damir Sokolovsky (@heydamir), licensed CC BY 4.0.
 - Fonts: Geist and Geist Mono by Vercel, SIL Open Font License 1.1 (`assets/fonts/LICENSE-Geist-OFL.txt`).
 - Hand tracking: MediaPipe Tasks Vision by Google.
+- 3D: [three.js](https://threejs.org) (MIT) and [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1) with OpenCascade; licences in `vendor/`.

@@ -110,6 +110,16 @@ h1 { margin: 24px 0 0; font-size: clamp(36px, 7vw, 56px); line-height: 1.06; let
 .lib-presets { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .cards { overflow: auto; padding: 4px 12px 16px; display: grid; gap: 0; align-content: start; }
 
+/* Per-effect panels (3D models, vanish background) */
+.panel { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.model-row { align-items: center; }
+.model-meta { display: grid; min-width: 0; }
+.model-meta span { color: var(--text-2); font-size: 13px; }
+.model-meta small { color: var(--text-3); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.model-meta.err small { color: var(--rec); white-space: normal; }
+.model-actions { display: flex; gap: 8px; }
+.model-row .btn, .panel .btn { height: 32px; padding: 0 12px; font-size: 13px; }
+
 /* Effect rows: one list, equal height, the trigger in muted mono */
 .card { border-radius: 10px; padding: 0; display: grid; }
 .card.open { background: var(--bg); box-shadow: 0 0 0 1px var(--line); margin: 4px 0; }

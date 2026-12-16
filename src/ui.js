@@ -3,6 +3,8 @@ import { EFFECTS, EFFECT_BY_ID, CATEGORIES, PRESETS, effectsIn } from './effectR
 import { GESTURES, LABEL } from './gestureInfo.js';
 import { icon } from './icons.js';
 import { ASPECTS } from './record.js';
+import { models } from './model/library.js';
+import { ACCEPT } from './model/loadModel.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, html = '') => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else n[k] = v; } if (html) n.innerHTML = html; return n; };
@@ -114,10 +116,48 @@ export function createUI(app) {
       sel.addEventListener('change', () => actions.setEffect(d.id, o.key, isNaN(+sel.value) ? sel.value : +sel.value));
       row(o.label, sel);
     }
+    if (d.panel === 'models') box.appendChild(modelsPanel());
+    if (d.panel === 'vanish') box.appendChild(vanishPanel(d));
     const reset = el('button', { class: 'btn', type: 'button' }, 'Reset to default');
     reset.addEventListener('click', () => { actions.resetEffect(d.id); renderLibrary(); });
     box.appendChild(reset);
     return box;
+  }
+
+  // Upload your own 3D models, one per side of the screen. Files stay in this browser.
+  function modelsPanel() {
+    const wrap = el('div', { class: 'panel' });
+    const paint = () => {
+      wrap.innerHTML = '';
+      [['Left of the screen', 0], ['Right of the screen', 1]].forEach(([label, i]) => {
+        const sl = models.slots[i], r = el('div', { class: 'row model-row' });
+        const meta = el('div', { class: 'model-meta' }, `<span>${label}</span><small>${sl.busy ? 'Loading' : sl.error ? sl.error : sl.name || 'Built-in shape'}</small>`);
+        if (sl.error) meta.classList.add('err');
+        const input = el('input', { type: 'file', accept: ACCEPT, hidden: true, ariaLabel: `Model for ${label}` });
+        input.addEventListener('change', async () => { const f = input.files[0]; if (f) await models.set(i, f); });
+        const pick = el('button', { class: 'btn', type: 'button' }, sl.name ? 'Replace' : 'Upload');
+        pick.addEventListener('click', () => input.click());
+        const acts = el('div', { class: 'model-actions' }); acts.append(pick);
+        if (sl.name) { const rm = el('button', { class: 'btn', type: 'button' }, 'Remove'); rm.addEventListener('click', () => models.clear(i)); acts.append(rm); }
+        r.append(meta, acts, input); wrap.appendChild(r);
+      });
+      wrap.appendChild(el('p', { class: 'note' }, 'STL, STEP, OBJ, GLB or PLY. Files stay on this device and are never uploaded. A hand on the left half of the screen shows the left model, the right half shows the right one.'));
+    };
+    paint();
+    const off = models.onChange(() => { if (!wrap.isConnected) { off(); return; } paint(); });
+    return wrap;
+  }
+
+  // Vanish needs one picture of the empty background.
+  function vanishPanel(d) {
+    const wrap = el('div', { class: 'panel' }), inst = engine.instances.get(d.id);
+    const msg = !inst ? 'Turn the effect on first.' : inst.status === 'ready' ? 'Background captured.' : inst.status === 'capturing' ? 'Capturing' : inst.status === 'stale' ? 'The picture size changed. Capture again.' : 'No background captured yet.';
+    const r = el('div', { class: 'row model-row' }), meta = el('div', { class: 'model-meta' }, `<span>Background</span><small>${msg}</small>`);
+    const b = el('button', { class: 'btn', type: 'button', disabled: !inst || inst.status === 'capturing' }, inst && inst.status === 'ready' ? 'Capture again' : 'Capture background');
+    b.addEventListener('click', async () => { await inst.capture(); renderLibrary(); });
+    r.append(meta, b); wrap.appendChild(r);
+    wrap.appendChild(el('p', { class: 'note' }, 'Press the button, then step out of the picture for five seconds. The picture is kept in memory only and is gone when you close the page. Keep the camera still and the light steady.'));
+    return wrap;
   }
 
   // ---- settings

@@ -16,9 +16,9 @@ async function run(layers) {
   await p.goto(BASE + '/index.html?mock&manual&autostart'); await p.waitForTimeout(400);
   const r = await p.evaluate((layers) => {
     const h = window.__handfx, eb = h.engine.api && null;
-    h.engine.setEnabled(['energy_ball']);
+    h.engine.setEnabled(['kamehameha']);
     h.engine.api.light.spill = () => {}; // isolate occlusion from the light spill
-    const inst = h.engine.instances.get('energy_ball'); if (layers) { inst.def = { ...inst.def, layers }; const orig = inst.draw.bind(inst); inst.draw = (c, f) => orig(c, f, 'behind'); } // body drawn over the hands
+    const inst = h.engine.instances.get('kamehameha'); if (layers) { inst.def = { ...inst.def, layers }; const orig = inst.draw.bind(inst); inst.draw = (c, f) => orig(c, f, 'behind'); } // body drawn over the hands
     __mock.set([{ pose: 'open_palm', cx: 560, cy: 470, size: 1300, rot: 40 }, { pose: 'open_palm', cx: 720, cy: 470, size: 1300, rot: -40 }]);
     __tick(70);
     const hand = h.pipeline.project({ pt: (p) => ({ x: p.x * 1280, y: p.y * 720 }), dw: 1280, dh: 720, mirror: false }, 1e9);

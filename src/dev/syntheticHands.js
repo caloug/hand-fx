@@ -69,11 +69,13 @@ export function buildLocal(pose) {
 // Place a local hand into the scene.
 // opts: { cx, cy (pixels), size (pixels per meter), rot (degrees, 0 = fingers up), videoW, videoH }
 export function placeHand(pose, opts) {
-  const { cx, cy, size = 1500, rot = 0, videoW = 1280, videoH = 720, depthJitter = 0 } = opts;
+  const { cx, cy, size = 1500, rot = 0, pitch = 0, videoW = 1280, videoH = 720, depthJitter = 0 } = opts; // pitch: degrees, 90 lays the hand flat (palm plane horizontal, fingers pointing away)
   const local = buildLocal(pose);
   const r = (rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
   const world = [], landmarks = [];
-  for (const [X, Y, Z] of local) {
+  const pc = Math.cos((pitch * Math.PI) / 180), ps = Math.sin((pitch * Math.PI) / 180);
+  for (const [X, Y0, Z0] of local) {
+    const Y = Y0 * pc - Z0 * ps, Z = Y0 * ps + Z0 * pc;
     const rx = X * c + Y * s; // positive rot turns fingers clockwise on screen
     const ry = -X * s + Y * c;
     world.push({ x: rx, y: -ry, z: Z });

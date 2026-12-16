@@ -3,28 +3,32 @@ import { glow, neonStroke, boltPoints } from '../fx/draw.js';
 import { clamp, easeOutBack, hsl, TAU, mulberry32, dist2 } from '../util.js';
 
 export const def = {
-  id: 'energy_ball', name: 'Energy Ball', category: 'Energy', tags: [],
-  description: 'A plasma sphere floats between your palms. Move your hands apart to grow it.',
+  id: 'kamehameha', name: 'Kamehameha', category: 'Energy', tags: ['Trending'],
+  description: 'A plasma sphere charges between your palms. Move your hands apart to grow it. When you let go it fades out slowly.',
   trigger: 'Two open palms', triggers: ['double_palm'], cooldown: 0, perf: 2, hue: 195, icon: 'orb',
   hint: 'Hold both hands open, palms facing the camera.',
   layers: ['behind', 'front'],
+  options: [{ key: 'fade', label: 'Fade out', default: 2.5, values: [[1, '1 second'], [2.5, '2.5 seconds'], [5, '5 seconds']] }],
 };
 
-export class EnergyBall extends Effect {
+export class Kamehameha extends Effect {
   constructor(...a) {
     super(...a);
     this.on = false; this.a = 0; this.A = null; this.B = null; this.t = 0; this.regen = 0;
-    this.bolts = []; this.seed = 1;
+    this.bolts = []; this.seed = 1; this.hold = 0;
   }
 
   onStart(ev) { this.on = true; this.A = ev.hand; this.B = ev.handB; }
   onHeld(ev) { this.A = ev.hand; this.B = ev.handB; this.on = true; }
-  onRelease() { this.on = false; }
-  onLost() { this.on = false; }
+  // Letting go does not switch it off: the sphere lingers for a moment, then fades over `fade` seconds.
+  onRelease() { this.on = false; this.hold = 0.35; }
+  onLost() { this.on = false; this.hold = 0.35; }
 
   update(dt, frame) {
     this.t += dt;
-    this.a += ((this.on ? 1 : 0) - this.a) * Math.min(1, dt * (this.on ? 9 : 14));
+    if (this.on) this.a += (1 - this.a) * Math.min(1, dt * 9);
+    else if (this.hold > 0) this.hold -= dt;
+    else this.a = Math.max(0, this.a - dt / Math.max(0.3, this.s.fade ?? 2.5));
     if (this.a < 0.01) { this.a = 0; return; }
     // follow the current positions of the same hands
     for (const k of ['A', 'B']) { const h = this[k] && frame.hands.find((x) => x.id === this[k].id); if (h) this[k] = h; }
@@ -44,14 +48,15 @@ export class EnergyBall extends Effect {
     }
   }
 
-  centre() { return { x: (this.A.palm.x + this.B.palm.x) / 2, y: (this.A.palm.y + this.B.palm.y) / 2 }; }
+  // While fading the sphere drifts upward and loosens, like energy dispersing.
+  centre() { return { x: (this.A.palm.x + this.B.palm.x) / 2, y: (this.A.palm.y + this.B.palm.y) / 2 - (this.on ? 0 : (1 - this.a) * 60 * this.u) }; }
   radius() { return clamp(dist2(this.A.palm, this.B.palm) * 0.27, 36 * this.u, 210 * this.u); }
 
   get active() { return this.a >= 0.01; }
 
   draw(ctx, frame, layer) {
     if (this.a < 0.01 || !this.A || !this.B) return;
-    const u = this.u, c = this.centre(), r = this.radius() * easeOutBack(this.a) * (1 + 0.05 * Math.sin(this.t * 13));
+    const u = this.u, c = this.centre(), grow = this.on || this.a > 0.98 ? easeOutBack(this.a) : 0.5 + 0.5 * this.a, r = this.radius() * grow * (1 + 0.05 * Math.sin(this.t * 13));
     const h0 = this.hue(0), ex = this.light ? this.light.exposure : 1;
     if (layer === 'behind') {
       // The sphere body sits behind the fingers: the compositor draws the hand over it.

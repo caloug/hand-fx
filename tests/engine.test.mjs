@@ -20,7 +20,7 @@ test('registry: unique ids, valid categories, known trigger gestures, create() w
 });
 
 test('every required effect and category exists', () => {
-  for (const id of ['heart_explosion', 'fireworks', 'rainstorm', 'balloons', 'laser_burst', 'golden_celebration', 'energy_ball', 'fire_hands', 'ice_hands', 'lightning_hands', 'black_hole', 'portal', 'magic_drawing', 'finger_lasers', 'hand_trails', 'clap_explosion', 'glitch', 'cheek_pinch']) assert.ok(EFFECT_BY_ID[id], id);
+  for (const id of ['heart_explosion', 'fireworks', 'rainstorm', 'laser_burst', 'golden_celebration', 'kamehameha', 'fire_hands', 'ice_hands', 'lightning_hands', 'black_hole', 'portal', 'magic_drawing', 'finger_lasers', 'hand_trails', 'clap_explosion', 'glitch', 'cheek_pinch']) assert.ok(EFFECT_BY_ID[id], id);
   assert.deepEqual(CATEGORIES, ['Trending', 'Reactions', 'Magic', 'Energy', 'Drawing', 'Funny', 'Experimental']);
   assert.ok(EFFECT_BY_ID.cheek_pinch.experimental);
 });
@@ -59,9 +59,9 @@ test('engine: per-effect trigger override (golden celebration on clap)', () => {
 });
 
 test('engine: disabling an effect resets it and removes it', () => {
-  const e = new EffectEngine(); e.setSize(720, 1280); e.setEnabled(['fireworks', 'balloons']);
-  assert.deepEqual(e.enabled.sort(), ['balloons', 'fireworks']);
-  e.setEnabled(['balloons']); assert.deepEqual(e.enabled, ['balloons']);
+  const e = new EffectEngine(); e.setSize(720, 1280); e.setEnabled(['fireworks', 'kamehameha']);
+  assert.deepEqual(e.enabled.sort(), ['fireworks', 'kamehameha']);
+  e.setEnabled(['kamehameha']); assert.deepEqual(e.enabled, ['kamehameha']);
 });
 
 test('engine: every effect survives events + 300 frames without throwing (no canvas needed for update)', () => {

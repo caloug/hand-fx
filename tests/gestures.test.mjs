@@ -103,3 +103,30 @@ test('hands far apart with tips apart is not a heart', () => {
   const A = make(POSES.open_palm, { cx: 300 }), B = make(POSES.open_palm, { cx: 980 });
   assert.notEqual(classifyPair(A, B, classifyHand(A), classifyHand(B)).gesture, 'heart');
 });
+
+// ---- flat palm (3D viewer trigger)
+import { palmHorizontal } from '../src/gestures.js';
+const tiltX = (r, deg) => { // rotate the world landmarks about the x axis: 90 deg lays the hand flat (palm plane horizontal)
+  const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+  return { img: r.landmarks.map((p) => ({ x: p.x * 1280, y: p.y * 720 })), world: r.worldLandmarks.map((p) => ({ x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c })) };
+};
+test('flat palm: an open hand held level is flat_palm, not open_palm', () => {
+  const r = placeHand(POSES.open_palm, { cx: 640, cy: 400, size: 1500 });
+  const flat = classifyHand(tiltX(r, 90));
+  assert.equal(flat.gesture, 'flat_palm'); assert.ok(flat.scores.open_palm < 0.2 && flat.scores.flat_palm > 0.8);
+  const facing = classifyHand(tiltX(r, 0));
+  assert.equal(facing.gesture, 'open_palm'); assert.ok(facing.scores.flat_palm < 0.1);
+});
+test('flat palm: palm up and palm down both count, and a 60 degree tilt does not', () => {
+  const r = placeHand(POSES.open_palm, { cx: 640, cy: 400, size: 1500 });
+  assert.ok(palmHorizontal(tiltX(r, 90).world) > 0.95 && palmHorizontal(tiltX(r, -90).world) > 0.95);
+  assert.ok(palmHorizontal(tiltX(r, 60).world) > 0.8, 'still level enough at 60 degrees tilt about x? it is 30 degrees from flat');
+  assert.ok(palmHorizontal(tiltX(r, 20).world) < 0.5);
+  assert.notEqual(classifyHand(tiltX(r, 20)).gesture, 'flat_palm');
+});
+test('flat palm: a fist held flat is not a flat palm, and two flat palms are not the two-open-palms pair', () => {
+  const r = placeHand(POSES.fist, { cx: 640, cy: 400, size: 1500 });
+  assert.notEqual(classifyHand(tiltX(r, 90)).gesture, 'flat_palm');
+  const o = placeHand(POSES.open_palm, { cx: 640, cy: 400, size: 1500 }), a = tiltX(o, 90), ca = classifyHand(a);
+  assert.ok(classifyPair(a, a, ca, ca).scores.double_palm < 0.2);
+});

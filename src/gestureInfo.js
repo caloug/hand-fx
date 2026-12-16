@@ -1,10 +1,11 @@
 // Human-readable names for gesture ids, used by the HUD chip and the gesture guide.
 export const GESTURES = [
   { id: 'open_palm', label: 'Open palm', how: 'Spread your fingers, palm toward the camera.' },
+  { id: 'flat_palm', label: 'Flat palm', how: 'Open hand held flat and level, palm up. Shows a 3D model above it.' },
   { id: 'fist', label: 'Fist', how: 'Close all fingers.' },
   { id: 'pinch', label: 'Pinch', how: 'Touch thumb tip and index tip, other fingers relaxed.' },
   { id: 'point', label: 'Point', how: 'Only the index finger extended.' },
-  { id: 'peace', label: 'Peace', how: 'Index and middle finger extended, apart.' },
+  { id: 'peace', label: 'Peace', how: 'Index and middle finger extended, apart. Makes you vanish.' },
   { id: 'rock', label: 'Rock on', how: 'Index and pinky extended, middle and ring folded.' },
   { id: 'thumb_up', label: 'Thumbs up', how: 'Fist with the thumb pointing up.' },
   { id: 'thumb_down', label: 'Thumbs down', how: 'Fist with the thumb pointing down.' },

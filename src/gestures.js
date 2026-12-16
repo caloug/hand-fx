@@ -15,9 +15,10 @@ export const CFG = {
   pinchFromWrist: [0.7, 0.95],   // pinch point must be away from the palm (rejects fists)
   thumbDirection: [0.45, 0.8],   // cos of the angle to vertical
   lAngle: { low: [40, 60], high: [120, 140] },
+  flatNormalY: [0.7, 0.88],      // |vertical component| of the palm normal: ~45 deg from horizontal .. ~28 deg
 };
 
-export const SINGLE = ['open_palm', 'fist', 'pinch', 'point', 'peace', 'rock', 'thumb_up', 'thumb_down', 'l_shape'];
+export const SINGLE = ['flat_palm', 'open_palm', 'fist', 'pinch', 'point', 'peace', 'rock', 'thumb_up', 'thumb_down', 'l_shape'];
 export const PAIR = ['heart', 'double_thumbs_up', 'double_thumbs_down', 'double_peace', 'double_pinch', 'double_palm'];
 
 const FING = { index: [5, 6, 7, 8], middle: [9, 10, 11, 12], ring: [13, 14, 15, 16], pinky: [17, 18, 19, 20] };
@@ -39,6 +40,15 @@ export function fingerStates(w) {
     ring: fingerExt(w, FING.ring),
     pinky: fingerExt(w, FING.pinky),
   };
+}
+
+// How horizontal the palm plane is, 0..1. Uses the world landmarks (camera assumed upright): the palm normal of a flat
+// hand points up or down in the image, a hand facing the camera has a normal along the view axis.
+export function palmHorizontal(w) {
+  const a = vec(w[17], w[5]), b = vec(w[0], w[9]);
+  const n = { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+  const l = Math.hypot(n.x, n.y, n.z) || 1;
+  return Math.abs(n.y) / l;
 }
 
 const angleDeg = (a, b) => {
@@ -70,9 +80,12 @@ export function classifyHand(hand) {
   const lAng = angleDeg(vec(w[2], w[4]), vec(w[5], w[8]));
   const lShape = smooth(lAng, CFG.lAngle.low[0], CFG.lAngle.low[1]) * (1 - smooth(lAng, CFG.lAngle.high[0], CFG.lAngle.high[1]));
 
+  const flat = smooth(palmHorizontal(w), CFG.flatNormalY[0], CFG.flatNormalY[1]);
   const scores = {
     pinch: (1 - smooth(pinchRatio, CFG.pinchRatio[0], CFG.pinchRatio[1])) * away,
-    open_palm: Math.min(e.index, e.middle, e.ring, e.pinky),
+    // An open hand held flat is its own gesture, so it does not also count as an open palm facing the camera.
+    open_palm: Math.min(e.index, e.middle, e.ring, e.pinky) * (1 - flat),
+    flat_palm: Math.min(e.index, e.middle, e.ring, e.pinky) * flat,
     fist: Math.min(curled4, 1 - smooth(e.thumb, 0.55, 0.9)),
     thumb_up: Math.min(curled4, e.thumb, smooth(up, CFG.thumbDirection[0], CFG.thumbDirection[1])),
     thumb_down: Math.min(curled4, e.thumb, smooth(-up, CFG.thumbDirection[0], CFG.thumbDirection[1])),
@@ -85,6 +98,7 @@ export function classifyHand(hand) {
   // Pinch wins when the thumb and index tips actually touch (it also covers the "OK" sign).
   let best = 'none', conf = 0;
   if (scores.pinch >= 0.6) { best = 'pinch'; conf = scores.pinch; }
+  else if (scores.flat_palm >= 0.6) { best = 'flat_palm'; conf = scores.flat_palm; }
   else for (const g of SINGLE) if (scores[g] > conf) { best = g; conf = scores[g]; }
   if (conf < 0.5) best = 'none';
   return { gesture: best, confidence: conf, scores, ext: e, pinchRatio };

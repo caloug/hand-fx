@@ -42,6 +42,8 @@ let lastHands = [];
 engine.loadSettings(state.effects);
 engine.setQuality(state.quality);
 engine.api.gain = state.gain;
+engine.api.notify = (m, ms) => ui && ui.toast(m, ms);
+engine.api.video = (c) => { drawBackground(c); if (state.dim > 0) { c.fillStyle = `rgba(5,6,16,${state.dim})`; c.fillRect(0, 0, W, H); } };   // the picture as shown (camera plus dim), drawn into any 2D context at stage size
 engine.setEnabled(state.enabled);
 
 const app = { state, engine, devices: [], recording: false, actions: {} };
@@ -135,7 +137,7 @@ if (MOCK) {
 }
 function mockIngest(nowMs) {
   const landmarks = [], worldLandmarks = [];
-  for (const h of mock.hands) { const r = placeHand(POSES[h.pose], { cx: h.cx, cy: h.cy, size: h.size ?? 1500, rot: h.rot ?? 0, videoW: 1280, videoH: 720 }); if (h.tweak) for (const [i, [x, y]] of Object.entries(h.tweak)) r.landmarks[i] = { ...r.landmarks[i], x: x / 1280, y: y / 720 }; landmarks.push(r.landmarks); worldLandmarks.push(r.worldLandmarks); }
+  for (const h of mock.hands) { const r = placeHand(POSES[h.pose], { cx: h.cx, cy: h.cy, size: h.size ?? 1500, rot: h.rot ?? 0, pitch: h.pitch ?? 0, videoW: 1280, videoH: 720 }); if (h.tweak) for (const [i, [x, y]] of Object.entries(h.tweak)) r.landmarks[i] = { ...r.landmarks[i], x: x / 1280, y: y / 720 }; landmarks.push(r.landmarks); worldLandmarks.push(r.worldLandmarks); }
   pipeline.ingest({ landmarks, worldLandmarks }, nowMs / 1000, 16 / 9);
   if (mock.face) { faceBox = mock.face; faceT = nowMs / 1000; }
 }

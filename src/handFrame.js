@@ -46,7 +46,9 @@ export function computeHandFrame(img, world, sgn = 1) {
 
   // The 2D wrist->knuckle distance is foreshortened when the hand tilts; undo that to get the true palm length in pixels.
   const L2 = Math.hypot(img[9].x - img[0].x, img[9].y - img[0].y) || 1;
-  const L = L2 / Math.max(0.4, Math.hypot(up.x, up.y));
+  // A hand laid flat with the fingers pointing along the view axis has almost no visible length: fall back on its width.
+  const pw = Math.hypot(img[5].x - img[17].x, img[5].y - img[17].y);
+  const L = Math.max(L2 / Math.max(0.4, Math.hypot(up.x, up.y)), 1.12 * pw);
 
   const attach = (lx = 0, ly = 0, lz = 0) => {
     const vx = lx * x.x + ly * up.x + lz * n.x, vy = lx * x.y + ly * up.y + lz * n.y, vz = lx * x.z + ly * up.z + lz * n.z;

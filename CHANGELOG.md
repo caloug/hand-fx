@@ -9,6 +9,7 @@ Added
 - Vendored three.js 0.187 and occt-import-js (about 9.7 MB) in `vendor/`.
 
 Changed
+- Portal rebuilt: a wobbling, glowing rim whose colours sweep around it, an inside with a drifting vanishing point, tunnel rings rushing toward you, spiral arms, streaming stars and a pulsing core, an opening shockwave with a burst of sparks, and a slower closing spin. It is larger and grows as you spread your thumb and index finger. New Colours option: orange and blue, green or purple.
 - Energy Ball is now Kamehameha and fades out slowly when you let go (fade time 1, 2.5 or 5 seconds) instead of vanishing at once. Saved settings are migrated.
 
 Removed

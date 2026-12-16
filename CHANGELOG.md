@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased - Kamehameha, 3D viewer, Vanish
+## Unreleased - Kamehameha, 3D hologram, Vanish
 
 Added
-- 3D viewer (effect `model_viewer`): hold a hand flat and level and a 3D model appears above it, standing on the palm and following its tilt and roll. One model per side of the screen, so you can show a different one in each hand. Upload STL, STEP/STP, IGES, BREP, OBJ, GLB/glTF or PLY in the effect settings (stored locally, never uploaded); without an upload it shows built-in shapes. The WebGL canvas is drawn onto the stage, so recordings include it.
-- New gesture `flat_palm` (open hand, palm horizontal). `open_palm` now means an open hand facing the camera, which also stops two flat palms from counting as the two-palm gesture.
+- 3D hologram (effect `model_viewer`): point and a 3D model appears at your fingertip and stays suspended in the air, one per side of the screen. Pinch on it to move it (twist your hand to roll it, let go to fling it), pinch empty air and drag to spin it like a trackball (it keeps turning, then settles into a slow idle turn), pinch with both hands to resize and twist it, hold a fist next to it to dismiss it. Look: glowing hologram (additive surface, bright edges or mesh, projector ring) or the model's own colours. Upload STL, STEP/STP, IGES, BREP, OBJ, GLB/glTF or PLY in the effect settings (stored locally, never uploaded). The WebGL canvas is drawn onto the stage, so recordings include it.
+- New gesture `flat_palm` (open hand, palm horizontal; no effect uses it by default). `open_palm` now means an open hand facing the camera, which also stops two flat palms from counting as the two-palm gesture.
 - Vanish (effect `vanish`): peace sign toggles an invisibility dissolve over a captured background picture, with a glowing dissolve edge. Dissolve time and sensitivity are options.
 - Vendored three.js 0.187 and occt-import-js (about 9.7 MB) in `vendor/`.
 

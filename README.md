@@ -23,7 +23,7 @@ Several effects are Hand FX's own live interpretations of looks that circulate o
 | Golden Celebration | Reactions | Two peace signs (trigger configurable: heart, clap, hands apart, two thumbs up) |
 | Clap Explosion | Energy | Clap |
 | Kamehameha | Energy | Two open palms; move apart to grow it; fades out slowly when you let go |
-| 3D viewer | Magic | Hold a hand flat and level. Shows a 3D model above it. Upload your own (STL, STEP, OBJ, GLB, PLY) for the left and right side of the screen in the effect settings |
+| 3D hologram | Magic | Point to summon a 3D model in the air (one per side of the screen). Pinch it to move it, pinch empty air and drag to spin it, pinch with both hands to resize and twist it, hold a fist next to it to dismiss it |
 | Vanish | Magic | Peace sign (toggle). Capture the empty background first in the effect settings; keep the camera still |
 | Fire Hands | Magic | Fist |
 | Ice Hands | Magic | Open palm |
@@ -109,7 +109,7 @@ npm test                # 31 automated tests (Node 18+, no dependencies)
 
 ## What has and has not been verified
 
-Automated and verified (3D viewer and Vanish included, on synthetic hands and a synthetic background; STL and STEP loading tested with real files, STEP through the bundled OpenCascade WASM): gesture classification and state machines on **synthetic** hand data; effect code paths; layouts at the five widths above in headless Chrome; MP4 recording in headless Chrome (H.264, correct size, no UI in the frames).
+Automated and verified (3D hologram and Vanish included, on synthetic hands and a synthetic background; STL and STEP loading tested with real files, STEP through the bundled OpenCascade WASM): gesture classification and state machines on **synthetic** hand data; effect code paths; layouts at the five widths above in headless Chrome; MP4 recording in headless Chrome (H.264, correct size, no UI in the frames).
 
 **Needs testing on real devices** (not claimed as tested): thresholds with real hands and real webcams in varied light; actual frame rates on phones and low-end laptops; the live MediaPipe model loading in browsers; Safari / Firefox / iOS recording and camera behaviour; the face detector / landmark model URLs; Cheek Pinch (cheek landmark indices are an unverified assumption, so it is marked **experimental**); microphone recording; camera switching on phones.
 
@@ -124,9 +124,9 @@ Best in current Chrome and Edge, then Safari 14.1+ (recording falls back to MP4/
 - **Gestures misfire:** good front light, keep the hand inside the frame, show the full hand. Turn on *Show hand points* in Settings to see what is tracked.
 - **No MP4:** your browser records WebM; convert with any video tool if needed.
 
-## 3D viewer and Vanish
+## 3D hologram and Vanish
 
-- **Viewer**: three.js (MIT) and occt-import-js (LGPL-2.1, wraps OpenCascade) are vendored in `vendor/`, so nothing is fetched from a CDN. Loaders are imported only when a model is first shown. Uploaded files are read in the browser, kept in this browser's IndexedDB so they survive a reload, and never sent anywhere. STEP/IGES files are converted to a mesh on load; very large files can take a few seconds.
+- **Hologram**: it stays in the air after you point; the Look option switches between a glowing hologram and the model's own colours. The interaction rules live in `src/model/holo.js` (pure maths, unit-tested). three.js (MIT) and occt-import-js (LGPL-2.1, wraps OpenCascade) are vendored in `vendor/`, so nothing is fetched from a CDN. Loaders are imported only when a model is first shown. Uploaded files are read in the browser, kept in this browser's IndexedDB so they survive a reload, and never sent anywhere. STEP/IGES files are converted to a mesh on load; very large files can take a few seconds.
 - **Vanish**: there is no person-segmentation model here. You capture one picture of the empty background (5 second countdown, you step out of the frame); the effect then replaces whatever differs from that picture with it. This needs a fixed camera and steady light, and clothes that match the wall leave holes. The picture is kept in memory only.
 
 ## License

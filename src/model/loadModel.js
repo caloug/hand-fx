@@ -91,6 +91,6 @@ export async function loadModel({ name, buffer }) {
 // Built-in models so the viewer works before anything is uploaded.
 export async function builtinModel(i) {
   const THREE = await import('three');
-  const geo = i % 2 === 0 ? new THREE.TorusKnotGeometry(0.62, 0.2, 160, 24) : new THREE.IcosahedronGeometry(1, 1);
+  const geo = i % 2 === 0 ? new THREE.TorusKnotGeometry(0.62, 0.2, 72, 10) : new THREE.IcosahedronGeometry(1, 1);
   return normalize(THREE, new THREE.Mesh(geo, defaultMaterial(THREE)));
 }

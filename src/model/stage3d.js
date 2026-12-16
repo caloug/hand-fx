@@ -9,6 +9,35 @@ import * as THREE from 'three';
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
+// Hologram look: every mesh becomes a faint additive tinted surface plus glowing sharp edges. Edge geometry is built once per
+// source geometry (cached); very dense meshes skip the edges and keep the translucent surface only.
+const EDGE_CACHE = new WeakMap(), MAX_EDGE_TRIS = 120000;
+function edgesOf(geo) {
+  let e = EDGE_CACHE.get(geo);
+  if (e === undefined) {
+    const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+    e = tris <= MAX_EDGE_TRIS ? new THREE.EdgesGeometry(geo, 28) : null;
+    // smooth shapes have almost no sharp edges: show their mesh instead, as long as it is light enough to stay readable
+    if (e && tris <= 3000 && e.attributes.position.count / 2 < tris * 0.25) e = new THREE.WireframeGeometry(geo);
+    EDGE_CACHE.set(geo, e);
+  }
+  return e;
+}
+function holoClone(src, hue) {
+  const root = src.clone(true), mats = [], col = new THREE.Color().setHSL(((hue % 360) + 360) % 360 / 360, 1, 0.62), meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const mk = (cls, base, extra) => { const m = new cls({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, ...extra }); m.userData.base = base; m.opacity = base; mats.push(m); return m; };
+  const face = mk(THREE.MeshBasicMaterial, 0.17, { side: THREE.DoubleSide }), line = mk(THREE.LineBasicMaterial, 0.95, {});
+  for (const m of meshes) {
+    m.material = face; m.renderOrder = 1;
+    const eg = edgesOf(m.geometry);
+    if (eg) { const l = new THREE.LineSegments(eg, line); l.renderOrder = 2; m.add(l); }
+  }
+  root.userData.mats = mats; root.userData.own = [face, line];
+  return root;
+}
+function disposeHolo(root) { if (root?.userData?.own) for (const m of root.userData.own) m.dispose(); }
+
 export class ModelStage {
   constructor(W, H) {
     this.canvas = document.createElement('canvas');
@@ -31,35 +60,27 @@ export class ModelStage {
     Object.assign(this.camera, { left: 0, right: W, top: H, bottom: 0 }); this.camera.updateProjectionMatrix();
   }
 
-  // item: { key, src (THREE.Object3D, normalised radius 1), x, y (px), radius (px), lift (px along up), basis {x,y,z}, appear 0..1, spin (rad/s) }
-  render(ctx, items, dt) {
+  // item: { key, src (THREE.Object3D, normalised radius 1), x, y (px), radius (px), quat {x,y,z,w} (three space), appear 0..1,
+  //         style 'holo' | 'solid', hue (deg), t (seconds) }. Position and orientation are used as given: the caller does the smoothing.
+  render(ctx, items) {
     const seen = new Set();
     for (const it of items) {
       seen.add(it.key);
       let s = this.items.get(it.key);
-      if (!s) {
-        const group = new THREE.Group(); this.scene.add(group);
-        s = { group, holder: null, src: null, q: new THREE.Quaternion(), pos: new THREE.Vector3(), spin: 0, r: it.radius, fresh: true };
-        this.items.set(it.key, s);
+      if (!s) { const group = new THREE.Group(); this.scene.add(group); s = { group, holder: null, src: null, style: null, hue: -1 }; this.items.set(it.key, s); }
+      if (s.src !== it.src || s.style !== it.style || (it.style === 'holo' && s.hue !== it.hue)) {
+        if (s.holder) { s.group.remove(s.holder); disposeHolo(s.holder); }
+        s.holder = it.style === 'holo' ? holoClone(it.src, it.hue) : it.src.clone(true);
+        s.src = it.src; s.style = it.style; s.hue = it.hue; s.group.add(s.holder);
       }
-      if (s.src !== it.src) { // model changed (new upload, or first frame)
-        if (s.holder) s.group.remove(s.holder);
-        s.holder = it.src.clone(true); s.src = it.src; s.group.add(s.holder);
-      }
-      const m = new THREE.Matrix4().makeBasis(it.basis.x, it.basis.y, it.basis.z);
-      const qT = new THREE.Quaternion().setFromRotationMatrix(m);
-      const target = new THREE.Vector3(it.x + it.basis.y.x * it.lift, this.H - it.y + it.basis.y.y * it.lift, it.basis.y.z * it.lift);
-      const k = s.fresh ? 1 : 1 - Math.exp(-dt * 14); // follows quickly, but not jitter
-      s.q.slerp(qT, k); s.pos.lerp(target, k); s.r += (it.radius - s.r) * k; s.fresh = false;
-      s.spin += (it.spin || 0) * dt;
-      const spinQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.spin);
-      s.group.quaternion.copy(s.q).multiply(spinQ);
-      s.group.position.copy(s.pos);
-      const e = clamp01(it.appear), pop = e * e * (3 - 2 * e); // smooth in and out
-      s.group.scale.setScalar(Math.max(1e-4, s.r * pop));
+      s.group.quaternion.set(it.quat.x, it.quat.y, it.quat.z, it.quat.w);
+      s.group.position.set(it.x, this.H - it.y, 0);
+      const e = clamp01(it.appear), pop = e * e * (3 - 2 * e);
+      s.group.scale.setScalar(Math.max(1e-4, it.radius * pop));
       s.group.visible = e > 0.01;
+      if (s.style === 'holo') { const fl = 0.93 + 0.07 * Math.sin(it.t * 31 + it.key * 1.7) * Math.sin(it.t * 7.3); for (const m of s.holder.userData.mats) m.opacity = m.userData.base * fl * pop; }
     }
-    for (const [key, s] of this.items) if (!seen.has(key)) { this.scene.remove(s.group); this.items.delete(key); }
+    for (const [key, s] of this.items) if (!seen.has(key)) { this.scene.remove(s.group); disposeHolo(s.holder); this.items.delete(key); }
     if (!items.length) return;
     this.renderer.render(this.scene, this.camera);
     ctx.drawImage(this.canvas, 0, 0, this.W, this.H);

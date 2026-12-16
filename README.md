@@ -34,6 +34,7 @@ Several effects are Hand FX's own live interpretations of looks that circulate o
 | Magic Drawing | Drawing | Point with the index finger. Styles: neon, fire, lightning, rainbow, galaxy |
 | Finger Lasers | Drawing | Point with the index finger |
 | Hand Trails | Drawing | Any visible hand. Options: style, colours, fingers, fade, width |
+| Skeleton Hands | Drawing | Any visible hand. Draws the 21 tracked joints and bones; Neon, X-ray or Minimal style, optional hand box and palm roll/tilt readout |
 | Glitch Transition | Funny | Swipe an open palm sideways, or cover the camera |
 | Cheek Pinch | Experimental | Pinch on your cheek and pull (needs the face model) |
 

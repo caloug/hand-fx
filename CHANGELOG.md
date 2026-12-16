@@ -8,6 +8,8 @@ Added
 - Vanish (effect `vanish`): peace sign toggles an invisibility dissolve over a captured background picture, with a glowing dissolve edge. Dissolve time and sensitivity are options.
 - Vendored three.js 0.187 and occt-import-js (about 9.7 MB) in `vendor/`.
 
+- Skeleton Hands (effect `skeleton_hands`): draws the tracked hand skeleton, 21 joints and 21 bones, over your hands. Styles: Neon (glowing per-finger colours), X-ray, Minimal. Joints nearer the camera than the wrist are drawn bigger and brighter. Optional hand box and a palm roll/tilt readout. Included in recordings.
+
 Changed
 - Portal rebuilt: a wobbling, glowing rim whose colours sweep around it, an inside with a drifting vanishing point, tunnel rings rushing toward you, spiral arms, streaming stars and a pulsing core, an opening shockwave with a burst of sparks, and a slower closing spin. It is larger and grows as you spread your thumb and index finger. New Colours option: orange and blue, green or purple.
 - Energy Ball is now Kamehameha and fades out slowly when you let go (fade time 1, 2.5 or 5 seconds) instead of vanishing at once. Saved settings are migrated.

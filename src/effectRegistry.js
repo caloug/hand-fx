@@ -13,6 +13,7 @@ import * as portal from './effects/portal.js';
 import * as draw from './effects/magicDrawing.js';
 import * as fingerLaser from './effects/fingerLasers.js';
 import * as trails from './effects/handTrails.js';
+import * as skel from './effects/skeletonHands.js';
 import * as clap from './effects/clapExplosion.js';
 import * as glitch from './effects/glitchTransition.js';
 import * as cheek from './effects/cheekPinch.js';
@@ -29,7 +30,7 @@ export const EFFECTS = [
   reg(clap, clap.ClapExplosion), reg(kame, kame.Kamehameha), reg(fire, fire.FireHands),
   reg(ice, ice.IceHands), reg(lightning, lightning.LightningHands), reg(hole, hole.BlackHole),
   reg(portal, portal.Portal), reg(draw, draw.MagicDrawing), reg(fingerLaser, fingerLaser.FingerLasers),
-  reg(viewer, viewer.ModelViewer), reg(trails, trails.HandTrails), reg(stars, stars.StarDust), reg(glitch, glitch.Glitch), reg(cheek, cheek.CheekPinch),
+  reg(viewer, viewer.ModelViewer), reg(trails, trails.HandTrails), reg(skel, skel.SkeletonHands), reg(stars, stars.StarDust), reg(glitch, glitch.Glitch), reg(cheek, cheek.CheekPinch),
 ];
 // Glitch is a post effect and Cheek Pinch rewrites the picture: they sit last in registry order on purpose.
 export const EFFECT_BY_ID = Object.fromEntries(EFFECTS.map((d) => [d.id, d]));

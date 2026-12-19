@@ -5,136 +5,141 @@ import { rand, hsl, TAU, easeOutBack } from '../util.js';
 
 export const def = {
   id: 'portal', name: 'Portal', category: 'Magic', tags: [],
-  description: 'A swirling portal opens between your thumb and index finger: a glowing wobbling rim, a vortex of spiral arms, a tunnel of rings and stars rushing inward.',
-  trigger: 'L shape (thumb + index)', triggers: ['l_shape'], cooldown: 0, perf: 3, hue: 28, icon: 'portal',
+  description: 'A sling-ring portal opens between your thumb and index finger: a spinning ring of fine hot sparks, with your own camera picture twisted and darkened inside, and embers that fly off and fall.',
+  trigger: 'L shape (thumb + index)', triggers: ['l_shape'], cooldown: 0, perf: 3, hue: 26, icon: 'portal',
   sound: { start: 'whoosh', hold: 'hum', release: 'whooshDown' },
   hint: 'Make an L with thumb and index finger, other fingers curled. Spread the fingers to make it bigger.',
   layers: ['behind', 'front'],
-  options: [{ key: 'look', label: 'Colours', default: 'dual', values: [['dual', 'Orange and blue'], ['green', 'Green'], ['violet', 'Purple']] }],
+  options: [{ key: 'look', label: 'Sparks', default: 'fire', values: [['fire', 'Fire (orange)'], ['blue', 'Cold blue'], ['green', 'Green'], ['violet', 'Purple']] }],
 };
 
-const PAL = { dual: [28, 200], green: [118, 88], violet: [272, 322] };
-const ARMS = 5, STARS = 26;
+// 'dual' is the old default from saved settings: it now means fire.
+const HUES = { fire: 26, dual: 26, blue: 205, green: 118, violet: 275 };
+const RING = 320, SLICES = 12;
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-
-// Slightly wobbling circle so the edge looks alive rather than drawn with a compass.
-function rimPath(ctx, c, R, t, amp) {
-  const N = 72; ctx.beginPath();
-  for (let i = 0; i <= N; i++) {
-    const a = (i / N) * TAU, w = Math.sin(3 * a + 1.7 * t) * 0.5 + Math.sin(5 * a - 2.3 * t) * 0.3 + Math.sin(2 * a + 0.9 * t) * 0.4;
-    const r = R * (1 + amp * w), x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r;
-    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-  }
-  ctx.closePath();
-}
+// Spark colour by temperature: white-hot core, bright mid, deep edge.
+const hot = (h, k) => (k > 0.88 ? hsl(h + 8, 25, 96) : k > 0.55 ? hsl(h + 12, 100, 74) : k > 0.25 ? hsl(h + 4, 100, 58) : hsl(h - 8, 100, 42));
 
 export class Portal extends Effect {
-  constructor(...a) { super(...a); this.p = new Map(); this.t = 0; }
-  onStart(ev) { this.p.set(ev.handId, { hand: ev.hand, a: 0, off: false, age: 0, R: 0, burst: false }); }
+  constructor(...a) { super(...a); this.p = new Map(); this.t = 0; this.buf = null; }
+  onStart(ev) { this.p.set(ev.handId, { hand: ev.hand, a: 0, off: false, age: 0, R: 0, burst: false, acc: 0 }); }
   onHeld(ev) { const p = this.p.get(ev.handId); if (p) { p.hand = ev.hand; p.off = false; } }
   onRelease(ev) { const p = this.p.get(ev.handId); if (p) p.off = true; }
   onLost(ev) { this.p.delete(ev.handId); }
 
-  colours() {
-    const h = this.s.hue;
-    if (h != null) return [h, (h + 170) % 360];
-    return PAL[this.s.look] || PAL.dual;
-  }
+  hueNow() { return this.s.hue != null ? this.s.hue : (HUES[this.s.look] ?? HUES.fire); }
 
   update(dt) {
     this.t += dt;
-    const [h1, h2] = this.colours();
+    const h = this.hueNow();
     for (const [id, p] of this.p) {
       p.age += dt; p.a += ((p.off ? 0 : 1) - p.a) * Math.min(1, dt * (p.off ? 7 : 10));
       if (p.off && p.a < 0.02) { this.p.delete(id); continue; }
       const i = p.hand.img, unit = p.hand.frame?.unit || 150 * this.u;
       const span = Math.hypot(i[4].x - i[8].x, i[4].y - i[8].y);
-      const want = Math.max(0.5 * unit, Math.min(1.5 * unit, span * 0.8));   // much bigger than the old half-span circle
+      const want = Math.max(0.5 * unit, Math.min(1.5 * unit, span * 0.8));
       p.R = p.R ? p.R + (want - p.R) * Math.min(1, dt * 8) : want;
       p.c = { x: (i[4].x + i[8].x) / 2, y: (i[4].y + i[8].y) / 2 };
       const R = p.R * easeOutBack(Math.min(1, p.age / 0.5));
       if (p.a > 0.3 && R > 12 * this.u) {
-        if (!p.burst) { p.burst = true; for (let k = 0; k < this.n(46); k++) this.spark(p, R, rand(TAU), 1.6, h1, h2); }
-        for (let k = 0; k < this.n(4); k++) this.spark(p, R, rand(TAU), 1, h1, h2);
+        if (!p.burst) { p.burst = true; for (let k = 0; k < this.n(110); k++) this.spark(p, R, rand(TAU), 1.8, h); }
+        p.acc += this.n(95) * dt;
+        while (p.acc >= 1) { p.acc -= 1; this.spark(p, R, rand(TAU), 1, h); }
       }
     }
   }
 
-  spark(p, R, a, s, h1, h2) {
-    const col = Math.random() < 0.5 ? h1 : h2, out = rand(40, 150) * s * this.u, tan = rand(120, 260) * this.u;
-    this.pool.spawn({ kind: K.SPARK, x: p.c.x + Math.cos(a) * R, y: p.c.y + Math.sin(a) * R, vx: Math.cos(a) * out - Math.sin(a) * tan, vy: Math.sin(a) * out + Math.cos(a) * tan, from: p.hand && p.hand.vel, inherit: 0.1, life: rand(0.35, 0.9), size: rand(3, 6.5) * this.u, hue: col, col: hsl(col, 100, 72), trail: 0.05 });
+  // Embers leave the ring along its tangent (the ring spins), fall under gravity, cool from white to red and die.
+  spark(p, R, a, s, h) {
+    const k = Math.random(), out = rand(30, 170) * s * this.u, tan = rand(80, 240) * s * this.u;
+    this.pool.spawn({
+      kind: K.SPARK, x: p.c.x + Math.cos(a) * R, y: p.c.y + Math.sin(a) * R,
+      vx: Math.cos(a) * out - Math.sin(a) * tan, vy: Math.sin(a) * out + Math.cos(a) * tan, ay: 300 * this.u,
+      from: p.hand && p.hand.vel, inherit: 0.3, drag: 0.9, jd: 0.3, jl: 0.45, windK: 0.4,
+      life: rand(0.5, 1.4), size: (1.4 + 2.4 * k * k) * this.u, hue: h + rand(-8, 14), col: hot(h, 0.3 + k * 0.7), trail: 0.03,
+    });
   }
 
   get active() { return this.p.size > 0; }
 
   draw(ctx, frame, layer) {
-    const [h1, h2] = this.colours();
+    const h = this.hueNow();
     for (const p of this.p.values()) {
       if (!p.c || p.R < 6) continue;
-      if (layer === 'front') { if (this.light) { this.light.spill(p.c.x - p.R * 0.4, p.c.y, p.R * 2.2, h1, 0.35 * p.a); this.light.spill(p.c.x + p.R * 0.4, p.c.y, p.R * 2.2, h2, 0.35 * p.a); } continue; }
-      this.drawPortal(ctx, p, h1, h2);
+      if (layer === 'front') { if (this.light) this.light.spill(p.c.x, p.c.y, p.R * 2.6, h, 0.5 * p.a * (0.88 + 0.12 * Math.sin(this.t * 13 + p.c.x))); continue; }
+      this.drawPortal(ctx, p, h);
     }
   }
 
-  drawPortal(ctx, p, h1, h2) {
-    const u = this.u, t = this.t, a = p.a, c = p.c, open = easeOutBack(Math.min(1, p.age / 0.5)), R = p.R * open * (0.6 + 0.4 * a), spinK = 1 + (1 - a) * 3;
+  // Copy the camera picture around the portal into a small buffer once, so the twist below only touches a small image.
+  grab(ctx, c, R) {
+    const S = 288, side = R * 2.24;
+    if (!this.buf) { this.buf = document.createElement('canvas'); this.buf.width = this.buf.height = S; this.bc = this.buf.getContext('2d'); }
+    const W = ctx.canvas.width, H = ctx.canvas.height;
+    let sx = c.x - side / 2, sy = c.y - side / 2, sw = side, sh = side, dx = 0, dy = 0, dw = S, dh = S;
+    // keep the source rectangle inside the canvas: scale the matching part of the buffer
+    if (sx < 0) { const k = -sx / sw; dx = k * S; dw -= dx; sw += sx; sx = 0; }
+    if (sy < 0) { const k = -sy / sh; dy = k * S; dh -= dy; sh += sy; sy = 0; }
+    if (sx + sw > W) { const k = (sx + sw - W) / sw; dw -= k * S; sw = W - sx; }
+    if (sy + sh > H) { const k = (sy + sh - H) / sh; dh -= k * S; sh = H - sy; }
+    this.bc.clearRect(0, 0, S, S);
+    if (sw > 2 && sh > 2 && dw > 2 && dh > 2) this.bc.drawImage(ctx.canvas, sx, sy, sw, sh, dx, dy, dw, dh);
+    return side;
+  }
+
+  drawPortal(ctx, p, h) {
+    const u = this.u, t = this.t, a = p.a, c = p.c, open = easeOutBack(Math.min(1, p.age / 0.5)), R = p.R * open * (0.6 + 0.4 * a);
+    if (R < 4) return;
+    const flick = 0.9 + 0.1 * Math.sin(t * 17) * Math.sin(t * 5.3);
     ctx.save();
-    // outer glow in both colours
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, c.x - R * 0.35, c.y, R * 2.4, h1, 0.26 * a); glow(ctx, c.x + R * 0.35, c.y, R * 2.4, h2, 0.26 * a);
+    glow(ctx, c.x, c.y, R * 1.9, h, 0.2 * a * flick);
 
-    // ---- inside: dark void, then everything additive and clipped to the rim
-    ctx.save(); rimPath(ctx, c, R, t, 0.035); ctx.clip();
+    // ---- inside: the camera picture, twisted more toward the centre and magnified, like looking through a lens
+    const side = this.grab(ctx, c, R);
     ctx.globalCompositeOperation = 'source-over';
-    const base = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
-    base.addColorStop(0, `rgba(2,1,8,${0.97 * a})`); base.addColorStop(0.6, `rgba(8,4,26,${0.93 * a})`); base.addColorStop(1, `rgba(14,8,40,${0.85 * a})`);
-    ctx.fillStyle = base; ctx.fillRect(c.x - R * 1.2, c.y - R * 1.2, R * 2.4, R * 2.4);
+    for (let k = SLICES - 1; k >= 0; k--) {
+      const rm = (k + 0.5) / SLICES, inv = 1 - rm, ang = 2.6 * Math.pow(inv, 1.5) + t * 0.22 * inv, zoom = 1 + 0.6 * Math.pow(inv, 1.3);
+      ctx.save(); ctx.beginPath(); ctx.arc(c.x, c.y, R * (k + 1) / SLICES, 0, TAU); ctx.clip();
+      ctx.translate(c.x, c.y); ctx.rotate(ang); ctx.globalAlpha = a;
+      const S = side * zoom; ctx.drawImage(this.buf, -S / 2, -S / 2, S, S);
+      ctx.restore();
+    }
+    // darker than the room (it is somewhere else), warm light bleeding in from the ring
+    const dark = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
+    dark.addColorStop(0, `rgba(4,2,2,${0.55 * a})`); dark.addColorStop(1, `rgba(8,4,3,${0.25 * a})`);
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
-    const vx = c.x + Math.sin(t * 0.7) * R * 0.07, vy = c.y + Math.cos(t * 0.9) * R * 0.07;   // the vanishing point drifts a little: sells the depth
-    // tunnel: rings rushing toward the viewer from the vanishing point
-    for (let i = 0; i < 8; i++) {
-      const s = (t * 0.42 + i / 8) % 1, k = s * s, rr = R * (0.04 + 0.98 * k), ox = (c.x - vx) * k, oy = (c.y - vy) * k;
-      ctx.strokeStyle = hsl(i % 2 ? h1 : h2, 100, 58 + 14 * s, Math.sin(Math.PI * s) * 0.55 * a); ctx.lineWidth = (1.2 + 5 * k) * u;
-      ctx.beginPath(); ctx.arc(vx + ox, vy + oy, rr, 0, TAU); ctx.stroke();
-    }
-    // spiral arms, alternating colours, brighter toward the rim
-    ctx.lineCap = 'round';
-    for (let k = 0; k < ARMS; k++) {
-      const col = k % 2 ? h1 : h2, dir = 1, a0 = t * 1.9 * dir * spinK + (k / ARMS) * TAU;
-      const g = ctx.createRadialGradient(vx, vy, 0, vx, vy, R);
-      g.addColorStop(0, hsl(col, 100, 85, 0)); g.addColorStop(0.35, hsl(col, 100, 62, 0.35 * a)); g.addColorStop(1, hsl(col, 100, 66, 0.85 * a));
-      for (const [w, al] of [[13, 0.22], [5, 0.7]]) {
-        ctx.strokeStyle = g; ctx.globalAlpha = al; ctx.lineWidth = (w * R) / (150 * u) * u * 0.55 + 1 * u;
-        ctx.beginPath();
-        for (let j = 0; j <= 26; j++) { const f = j / 26, ang = a0 + f * 3.6, rad = R * 1.05 * f, x = vx + Math.cos(ang) * rad, y = vy + Math.sin(ang) * rad; if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
-    // stars streaming toward the viewer
-    for (let i = 0; i < STARS; i++) {
-      const s = (t * (0.18 + hash(i) * 0.25) + hash(i + 50)) % 1, ang = hash(i + 9) * TAU, rad = R * 1.02 * Math.pow(s, 1.5);
-      ctx.fillStyle = hsl(hash(i + 3) < 0.5 ? h1 : h2, 70, 88, Math.sin(Math.PI * s) * 0.95 * a);
-      ctx.beginPath(); ctx.arc(vx + Math.cos(ang) * rad, vy + Math.sin(ang) * rad, (0.6 + 2.8 * s) * u, 0, TAU); ctx.fill();
-    }
-    // bright core
-    const core = ctx.createRadialGradient(vx, vy, 0, vx, vy, R * 0.45), pulse = 0.55 + 0.15 * Math.sin(t * 3);
-    core.addColorStop(0, `rgba(255,255,255,${pulse * a})`); core.addColorStop(0.25, hsl(h2, 100, 70, 0.45 * a)); core.addColorStop(1, hsl(h2, 100, 50, 0));
-    ctx.fillStyle = core; ctx.fillRect(c.x - R, c.y - R, R * 2, R * 2);
-    ctx.restore();
+    const rimLight = ctx.createRadialGradient(c.x, c.y, R * 0.68, c.x, c.y, R);
+    rimLight.addColorStop(0, hsl(h, 100, 50, 0)); rimLight.addColorStop(1, hsl(h, 100, 55, 0.34 * a * flick));
+    ctx.fillStyle = rimLight; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.fill();
 
-    // ---- rim: wide soft glow, bright body, white-hot core; colour sweeps around it
-    ctx.globalCompositeOperation = 'lighter';
-    const mk = (l, al) => {
-      if (ctx.createConicGradient) {
-        const g = ctx.createConicGradient(t * 1.4, c.x, c.y);
-        g.addColorStop(0, hsl(h1, 100, l, al * a)); g.addColorStop(0.5, hsl(h2, 100, l, al * a)); g.addColorStop(1, hsl(h1, 100, l, al * a)); return g;
-      }
-      return hsl(h1, 100, l, al * a);
-    };
-    for (const [w, l, al] of [[22, 55, 0.2], [10, 62, 0.65], [3.2, 92, 0.95]]) { ctx.strokeStyle = mk(l, al); ctx.lineWidth = w * u * Math.min(2.2, R / (130 * u) + 0.4); rimPath(ctx, c, R, t, 0.035); ctx.stroke(); }
-    // opening shockwave
-    if (p.age < 0.6) { const f = p.age / 0.6; ctx.strokeStyle = hsl(f < 0.5 ? h1 : h2, 100, 75, (1 - f) * 0.8); ctx.lineWidth = (10 - 7 * f) * u; ctx.beginPath(); ctx.arc(c.x, c.y, R * (1 + 0.9 * f), 0, TAU); ctx.stroke(); }
+    // ---- ring: hundreds of short hot streaks, re-rolled 24 times a second, on a ring that slowly spins
+    const frameId = Math.floor(t * 24), buckets = [[], [], [], []], sc = Math.min(1.7, Math.max(0.6, R / (130 * u)));
+    for (let i = 0; i < RING; i++) {
+      const f = hash(i * 13.37 + frameId * 0.731);
+      if (f < 0.12) continue;
+      const ang = (i / RING) * TAU + t * 0.5, wob = 1 + 0.018 * Math.sin(3 * ang + 1.7 * t) + 0.01 * Math.sin(7 * ang - 2.3 * t) + 0.012 * (hash(i + frameId) - 0.5);
+      const x = c.x + Math.cos(ang) * R * wob, y = c.y + Math.sin(ang) * R * wob, len = (2 + 11 * f * f) * u * sc, ta = ang + Math.PI / 2 + (hash(i * 7 + frameId) - 0.5) * 0.9;
+      buckets[f > 0.93 ? 0 : f > 0.7 ? 1 : f > 0.4 ? 2 : 3].push(x, y, x + Math.cos(ta) * len, y + Math.sin(ta) * len);
+    }
+    ctx.lineCap = 'round';
+    const styles = [[hsl(h + 8, 25, 97, 0.95 * a), 2.2], [hsl(h + 12, 100, 76, 0.85 * a), 1.7], [hsl(h + 4, 100, 58, 0.75 * a), 1.3], [hsl(h - 8, 100, 44, 0.65 * a), 1.1]];
+    buckets.forEach((b, k) => {
+      ctx.strokeStyle = styles[k][0]; ctx.lineWidth = styles[k][1] * u * sc; ctx.beginPath();
+      for (let j = 0; j < b.length; j += 4) { ctx.moveTo(b[j], b[j + 1]); ctx.lineTo(b[j + 2], b[j + 3]); }
+      ctx.stroke();
+    });
+    // a faint continuous ring ties the streaks together, plus a soft glow band
+    ctx.strokeStyle = hsl(h, 100, 60, 0.3 * a); ctx.lineWidth = 1.1 * u; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = hsl(h, 100, 50, 0.1 * a * flick); ctx.lineWidth = R * 0.11; ctx.beginPath(); ctx.arc(c.x, c.y, R * 1.02, 0, TAU); ctx.stroke();
+    // the odd hot flare on the ring
+    for (let k = 0; k < 5; k++) {
+      const f = hash(k * 91 + frameId * 1.7); if (f < 0.55) continue;
+      const ang = hash(k * 17 + frameId) * TAU; glow(ctx, c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, (9 + 14 * f) * u * sc, h, 0.6 * a);
+    }
+    // opening shockwave: one thin ring
+    if (p.age < 0.5) { const f = p.age / 0.5; ctx.strokeStyle = hsl(h + 10, 60, 85, (1 - f) * 0.6); ctx.lineWidth = (3 - 2 * f) * u; ctx.beginPath(); ctx.arc(c.x, c.y, R * (1 + 0.7 * f), 0, TAU); ctx.stroke(); }
     ctx.restore();
   }
   reset() { this.p.clear(); }

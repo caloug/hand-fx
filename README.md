@@ -27,7 +27,7 @@ Several effects are Hand FX's own live interpretations of looks that circulate o
 | Vanish | Magic | Peace sign (toggle). Capture the empty background first in the effect settings; keep the camera still |
 | Fire Hands | Magic | Fist |
 | Ice Hands | Magic | Open palm |
-| Lightning Hands | Magic | Fast hand movement |
+| Lightning Hands | Magic | Fast hand movement (forked bolts, arcs between fingertips) |
 | Black Hole | Magic | Pinch and hold; release to explode |
 | Portal | Magic | L shape (thumb + index) |
 | Star Dust | Magic | Any visible hand |

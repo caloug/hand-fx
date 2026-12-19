@@ -1,6 +1,7 @@
 // Hand FX: wires camera -> tracking -> gestures -> effects -> canvas -> recorder, and the UI.
 // Inference and rendering are decoupled: tracking runs on new video frames (requestVideoFrameCallback when
 // available), rendering runs every animation frame with delta time and reads the latest tracked hands.
+import { Look } from './fx/look.js';
 import { Tracker } from './tracker.js';
 import { Camera, friendlyCameraError } from './camera.js';
 import { HandPipeline } from './hands.js';
@@ -30,6 +31,7 @@ state.gain ??= 1;
 
 const engine = new EffectEngine();
 const manager = new GestureManager();
+const look = new Look();
 const pipeline = new HandPipeline();
 const tracker = new Tracker();
 const camera = new Camera(video);
@@ -195,6 +197,7 @@ function render(nowMs) {
   compositor.spill(ctx, engine.api.light);
   engine.post(ctx, frame);
   ctx.restore();
+  lookPass(dt);
 
   if (state.nameTag) {
     nameTag.update(frame.face, dt, now);
@@ -216,6 +219,14 @@ function render(nowMs) {
     }
     if (recorder.active) ui.setRecording(true, recorder.elapsed);
   }
+}
+// Bloom only runs while an effect is on screen, so the plain camera picture is never hazed and idle frames cost nothing.
+function lookPass(dt) {
+  look.enabled = state.bloom !== false && !(DEBUG && DEBUG.has('nobloom'));
+  let on = false; for (const i of engine.instances.values()) if (i.active) { on = true; break; }
+  if (!on) return;
+  look.apply(ctx, W, H, 1);
+  look.govern(dt);
 }
 function drawDebug(hands) {
   ctx.fillStyle = '#22d3ee';

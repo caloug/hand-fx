@@ -3,6 +3,9 @@ import { OneEuro } from './smooth.js';
 import { dist2 } from './util.js';
 import { computeHandFrame } from './handFrame.js';
 
+// Landmarks arrive at ~30 Hz plus inference delay while we draw at display rate. Pushing every point along the wrist
+// velocity by the time since the last detection (plus a small fixed lead) hides that trail. Capped, so a jump never overshoots.
+const LEAD = 0.03, MAX_LEAD = 0.06;
 const VISIBLE_FOR = 0.14; // seconds a hand stays "visible" after its last detection (covers one missed frame)
 
 class Track {
@@ -73,7 +76,9 @@ export class HandPipeline {
     const out = [];
     for (const tr of this.tracks) {
       if (!tr.lm || now - tr.seen > VISIBLE_FOR) continue;
-      const img = tr.lm.map(m.pt);
+      const lead = Math.min(MAX_LEAD, Math.max(0, now - tr.seen) + LEAD * (this.predict === false ? 0 : 1));
+      const k = this.predict === false ? 0 : lead;
+      const img = tr.lm.map((p) => m.pt(k ? { x: p.x + tr.vel.x * k, y: p.y + tr.vel.y * k } : p));
       const S = dist2(img[0], img[9]) || 1;
       let dx = img[9].x - img[0].x, dy = img[9].y - img[0].y;
       const dl = Math.hypot(dx, dy) || 1;

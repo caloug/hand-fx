@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased - Realism phase 2 (look and feel)
+
+Added
+- Glow (bloom): a cheap quarter-resolution bloom pass over the finished picture (`src/fx/look.js`), only while an effect is on screen, so the plain camera view is never hazed. Settings > Performance > Glow (bloom) turns it off. Included in recordings.
+- Frame-time governor: if frames stay slow it drops the bloom to 1/8 resolution, then switches it off, with lock-outs so it never flaps, and restores it after a long healthy stretch.
+- Hand prediction: landmarks are pushed along the wrist velocity by the time since the last detection plus 30 ms (capped at 60 ms), so effects trail the hand less on phones. `pipeline.predict = false` disables it.
+- Lightning helper `lightning()` / `drawLightning()` (midpoint displacement with branches) and a cached plasma texture helper in `src/fx/draw.js`.
+
+Changed
+- Lightning Hands: real forked bolts re-rolled at 30 Hz and held between rolls, arcs that jump between neighbouring fingertips, and bolts that stay attached to the fingertip they started from.
+- Kamehameha: three plasma textures turning at different speeds over a dim body and a white-hot core, a charge-up that breathes then settles, energy streaming inward while held, forked lightning, and on release a short shock ring, flash and screen shake before the slow fade.
+
+Limits
+- Everything above was checked with synthetic hands in headless Chrome (software rendering), never a real webcam or phone. Frame rates, prediction feel and bloom strength still need tuning on real devices.
+- Not done from the research list: moving tracking into a web worker, a shared WebGL effects canvas, shader-based heat distortion, and ML hand matting. The hand mask is still built from landmarks.
+
 ## Unreleased - Kamehameha, 3D hologram, Vanish
 
 Added

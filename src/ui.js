@@ -175,6 +175,7 @@ export function createUI(app) {
       row('Show hand points (debug)', toggle(state.showDebug, (v) => actions.set('showDebug', v))));
     group('Performance', row('Quality', select([['low', 'Low (fastest)'], ['medium', 'Medium'], ['high', 'High']], state.quality, (v) => actions.set('quality', v))),
       row('Effect intensity', range(0.3, 2.5, 0.1, state.gain ?? 1, (v) => actions.set('gain', v))),
+      row('Glow (bloom)', toggle(state.bloom !== false, (v) => actions.set('bloom', v))),
       row('Darken camera', range(0, 0.5, 0.02, state.dim, (v) => actions.set('dim', v))),
       el('p', { class: 'note' }, 'Low halves the tracking rate and uses fewer particles. Use it on older phones.'));
     group('Recording', row('Format', select(Object.keys(ASPECTS).map((a) => [a, a]), state.aspect, (v) => actions.set('aspect', v))),

@@ -1,5 +1,5 @@
 import { Effect } from './base.js';
-import { glow, neonStroke, boltPoints } from '../fx/draw.js';
+import { glow, lightning, drawLightning, plasmaTinted } from '../fx/draw.js';
 import { clamp, easeOutBack, hsl, TAU, mulberry32, dist2 } from '../util.js';
 
 export const def = {
@@ -15,17 +15,17 @@ export class Kamehameha extends Effect {
   constructor(...a) {
     super(...a);
     this.on = false; this.a = 0; this.A = null; this.B = null; this.t = 0; this.regen = 0;
-    this.bolts = []; this.seed = 1; this.hold = 0;
+    this.bolts = []; this.seed = 1; this.hold = 0; this.pop = 9; this.charge = 0;
   }
 
   onStart(ev) { this.on = true; this.A = ev.hand; this.B = ev.handB; }
   onHeld(ev) { this.A = ev.hand; this.B = ev.handB; this.on = true; }
   // Letting go does not switch it off: the sphere lingers for a moment, then fades over `fade` seconds.
-  onRelease() { this.on = false; this.hold = 0.35; }
+  onRelease() { this.on = false; this.hold = 0.35; this.pop = 0; this.api.shake && this.api.shake(7 * this.u); }
   onLost() { this.on = false; this.hold = 0.35; }
 
   update(dt, frame) {
-    this.t += dt;
+    this.t += dt; this.pop += dt; this.charge = this.on ? Math.min(1, this.charge + dt / 1.4) : this.charge;
     if (this.on) this.a += (1 - this.a) * Math.min(1, dt * 9);
     else if (this.hold > 0) this.hold -= dt;
     else this.a = Math.max(0, this.a - dt / Math.max(0.3, this.s.fade ?? 2.5));
@@ -33,18 +33,16 @@ export class Kamehameha extends Effect {
     // follow the current positions of the same hands
     for (const k of ['A', 'B']) { const h = this[k] && frame.hands.find((x) => x.id === this[k].id); if (h) this[k] = h; }
     if (!this.A || !this.B) return;
-    // Lightning is re-rolled at a fixed 18 Hz and kept between rolls, so it crackles without flickering.
+    // Lightning is re-rolled at 30 Hz and held between rolls, so it snaps like a real arc instead of wobbling.
     this.regen -= dt;
     if (this.regen <= 0) {
-      this.regen = 1 / 18; this.seed++;
+      this.regen = 1 / 30; this.seed++;
       const c = this.centre(), r = this.radius(), rnd = mulberry32(this.seed * 7919);
       this.bolts = [
-        { from: c, to: this.A.palm, w: 2.6 }, { from: c, to: this.B.palm, w: 2.6 },
-        ...Array.from({ length: 4 }, () => {
-          const a = rnd() * TAU, d = r * (1.6 + rnd() * 1.1);
-          return { from: { x: c.x + Math.cos(a) * r * 0.7, y: c.y + Math.sin(a) * r * 0.7 }, to: { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d }, w: 1.8 };
-        }),
-      ].map((b, i) => ({ ...b, pts: boltPoints(b.from, b.to, 9, (i < 2 ? 0.16 : 0.35) * dist2(b.from, b.to) + 4 * this.u, this.seed * 31 + i) }));
+        lightning(c, this.A.palm, rnd, { sway: 0.14, levels: 5, branches: 1 }),
+        lightning(c, this.B.palm, rnd, { sway: 0.14, levels: 5, branches: 1 }),
+        ...Array.from({ length: 4 }, () => { const an = rnd() * TAU, d = r * (1.6 + rnd() * 1.1); return lightning({ x: c.x + Math.cos(an) * r * 0.7, y: c.y + Math.sin(an) * r * 0.7 }, { x: c.x + Math.cos(an) * d, y: c.y + Math.sin(an) * d }, rnd, { sway: 0.3, levels: 4, branches: 1 }); }),
+      ];
     }
   }
 
@@ -63,16 +61,36 @@ export class Kamehameha extends Effect {
       ctx.globalCompositeOperation = 'lighter';
       glow(ctx, c.x, c.y, r * 3.3, h0, 0.5 * this.a * ex);
       glow(ctx, c.x, c.y, r * 1.9, h0 + 15, 0.8 * this.a * ex);
-      const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
-      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, hsl(h0, 100, 78, 0.95)); g.addColorStop(0.8, hsl(h0 + 20, 100, 55, 0.55)); g.addColorStop(1, hsl(h0 + 30, 100, 50, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); ctx.fill();
-      ctx.lineCap = 'round';
-      for (let i = 0; i < 8; i++) {
-        const sp = (i % 2 ? -1 : 1) * (1.2 + i * 0.35), a0 = this.t * sp + i * 1.7, rr = r * (0.45 + (i % 4) * 0.17);
-        ctx.strokeStyle = hsl(h0 + 25 * (i % 3) - 10, 100, 78, 0.55 * this.a); ctx.lineWidth = (2 + (i % 3)) * u;
-        ctx.beginPath(); ctx.arc(c.x, c.y, rr, a0, a0 + 0.9 + (i % 3) * 0.5); ctx.stroke();
+      // Nested layers (as in the 80.lv breakdown): dim body, then three plasma textures turning at different speeds,
+      // then a white-hot core. Charging makes it breathe, the first second grows it past 100% and settles.
+      const breathe = 1 + (1 - this.charge) * 0.18 * Math.sin(this.t * 7);
+      const body = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r * breathe);
+      body.addColorStop(0, hsl(h0, 100, 70, 0.9)); body.addColorStop(0.7, hsl(h0 + 10, 100, 50, 0.5)); body.addColorStop(1, hsl(h0 + 20, 100, 45, 0));
+      ctx.fillStyle = body; ctx.beginPath(); ctx.arc(c.x, c.y, r * breathe, 0, TAU); ctx.fill();
+      const layers = [[1.25, 0.8, h0 + 12, 0.8], [0.95, -1.3, h0 - 10, 0.85], [0.6, 2.1, h0 + 30, 0.95]];
+      layers.forEach(([sc, sp, hh, al], k) => {
+        const tex = plasmaTinted(hh), rr = r * sc * breathe;
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(this.t * sp + k * 2.1); ctx.globalAlpha = al * this.a;
+        ctx.drawImage(tex, -rr, -rr, rr * 2, rr * 2); ctx.restore();
+      });
+      const core = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r * 0.55);
+      core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(0.5, hsl(h0, 70, 88, 0.7)); core.addColorStop(1, hsl(h0, 100, 70, 0));
+      ctx.globalAlpha = this.a; ctx.fillStyle = core; ctx.beginPath(); ctx.arc(c.x, c.y, r * 0.55, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      // Energy streaming inward while it is held.
+      if (this.on) {
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 16; i++) {
+          const ph = (this.t * 0.85 + i / 16) % 1, an = i * 2.399 + Math.floor(this.t * 0.85 + i / 16) * 1.3, r1 = r * (2.6 - ph * 1.6), r0 = r1 + r * 0.35 * (1 - ph);
+          ctx.strokeStyle = hsl(h0 + 20, 100, 80, 0.7 * Math.sin(ph * Math.PI) * this.a); ctx.lineWidth = (1.5 + 1.5 * ph) * u;
+          ctx.beginPath(); ctx.moveTo(c.x + Math.cos(an) * r0, c.y + Math.sin(an) * r0); ctx.lineTo(c.x + Math.cos(an) * r1, c.y + Math.sin(an) * r1); ctx.stroke();
+        }
       }
-      for (const b of this.bolts) neonStroke(ctx, b.pts, b.w * u, h0 + 10, this.a);
+      // Release pop: a fast shock ring and a flash that die in ~0.5 s, before the slow fade takes over.
+      if (this.pop < 0.5) {
+        const k = this.pop / 0.5; glow(ctx, c.x, c.y, r * (2.2 + 2 * k), h0, 0.6 * (1 - k));
+        ctx.strokeStyle = hsl(h0 + 10, 100, 85, 0.8 * (1 - k)); ctx.lineWidth = (6 - 5 * k) * u; ctx.beginPath(); ctx.arc(c.x, c.y, r * (1.1 + 2.2 * k), 0, TAU); ctx.stroke();
+      }
+      for (const b of this.bolts) drawLightning(ctx, b, 2.2 * u, h0 + 10, this.a);
       ctx.globalCompositeOperation = 'source-over';
       return;
     }
@@ -92,5 +110,5 @@ export class Kamehameha extends Effect {
     }
   }
 
-  reset() { this.on = false; this.a = 0; this.bolts = []; }
+  reset() { this.on = false; this.a = 0; this.bolts = []; this.charge = 0; this.pop = 9; }
 }

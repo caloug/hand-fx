@@ -2,7 +2,7 @@
 // Inference and rendering are decoupled: tracking runs on new video frames (requestVideoFrameCallback when
 // available), rendering runs every animation frame with delta time and reads the latest tracked hands.
 import { Look } from './fx/look.js';
-import { Tracker } from './tracker.js';
+import { Tracker, withTimeout } from './tracker.js';
 import { Camera, friendlyCameraError } from './camera.js';
 import { HandPipeline } from './hands.js';
 import { GestureManager } from './gestureManager.js';
@@ -351,8 +351,14 @@ async function start() {
   ui.showStart({ mode: 'loading', msg: MOCK ? 'Starting test mode…' : 'Starting the camera and loading the hand tracker' });
   try {
     if (!MOCK) {
-      const cam = camera.start({ deviceId: state.deviceId }).catch((e) => { throw Object.assign(new Error(friendlyCameraError(e).msg), { camera: true }); });
-      const trk = tracker.initHands((m) => ui.showStart({ mode: 'loading', msg: m })).catch((e) => { throw Object.assign(new Error(`The hand tracker could not load (${e?.message || e}). It needs an internet connection the first time, to fetch the library and model. Check your connection or any content blocker, then try again.`), { tracker: true }); });
+      let camOk = false, trkOk = false;
+      const note = () => ui.showStart({ mode: 'loading', msg: camOk ? 'Camera ready. Loading the hand tracker' : trkOk ? 'Hand tracker ready. Waiting for the camera (allow it if your browser asks)' : 'Starting the camera and loading the hand tracker' });
+      const cam = withTimeout(camera.start({ deviceId: state.deviceId }), 40000, 'The camera')
+        .then((x) => { camOk = true; note(); return x; })
+        .catch((e) => { if (/timed out/.test(e.message)) throw Object.assign(new Error('The camera did not start. Look for a permission prompt near the address bar and allow it, and close anything else using the camera (OBS, a call, another tab). Then press Try again.'), { camera: true }); throw Object.assign(new Error(friendlyCameraError(e).msg), { camera: true }); });
+      const trk = tracker.initHands((m) => ui.showStart({ mode: 'loading', msg: m }))
+        .then((x) => { trkOk = true; note(); return x; })
+        .catch((e) => { throw Object.assign(new Error(`The hand tracker could not load (${e?.message || e}). It downloads from cdn.jsdelivr.net and huggingface.co the first time, so it needs an internet connection that allows them (check a VPN, school or work filter, or an ad blocker). Then press Try again.`), { tracker: true }); });
       await Promise.all([cam, trk]);
       app.devices = await camera.devices();
       camera.onEnded = () => { running = false; ui.showStart({ mode: 'error', msg: 'The camera was disconnected. Reconnect it and press Try again.' }); };

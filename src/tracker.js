@@ -10,15 +10,20 @@ export const MODELS = {
 };
 
 let libPromise = null;
-function lib() { return (libPromise ||= import(/* @vite-ignore */ BUNDLE)); }
+function lib() { return (libPromise ||= withTimeout(import(/* @vite-ignore */ BUNDLE), 30000, 'Downloading the tracking library').catch((e) => { libPromise = null; throw e; })); }
 let visionPromise = null;
-async function vision() { if (!visionPromise) { const m = await lib(); visionPromise = m.FilesetResolver.forVisionTasks(WASM); } return visionPromise; }
+async function vision() { if (!visionPromise) { const m = await lib(); visionPromise = withTimeout(m.FilesetResolver.forVisionTasks(WASM), 30000, 'Preparing the tracker').catch((e) => { visionPromise = null; throw e; }); } return visionPromise; }
 
-// GPU first, CPU as fallback; each model location is tried in order.
+// Never wait forever: a stalled download or a stuck GPU init becomes an error so the next option is tried.
+export function withTimeout(promise, ms, what) {
+  let t; const timer = new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${what} timed out after ${Math.round(ms / 1000)} s`)), ms); });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+}
+// GPU first, CPU as fallback; each model location is tried in order, each attempt for at most 25 s.
 async function firstThatLoads(models, make, delegates = ['GPU', 'CPU']) {
   let lastErr;
   for (const model of models) for (const delegate of delegates) {
-    try { const obj = await make(model, delegate); return { obj, delegate, model }; } catch (e) { lastErr = e; }
+    try { const obj = await withTimeout(Promise.resolve(make(model, delegate)), 25000, `Loading ${model.split('/').pop()} (${delegate})`); return { obj, delegate, model }; } catch (e) { lastErr = e; }
   }
   throw lastErr;
 }

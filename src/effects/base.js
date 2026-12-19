@@ -21,6 +21,13 @@ export class Effect {
   // Base hue: user colour override or the effect's default.
   hue(offset = 0) { return (((this.s.hue ?? this.def.hue ?? 200) + offset) % 360 + 360) % 360; }
 
+  // Mean velocity (canvas px/s) of the hand(s) in a gesture event, for particles that inherit motion. Zero object if unknown.
+  handVel(ev) {
+    const a = ev && ev.hand && ev.hand.vel, b = ev && ev.handB && ev.handB.vel;
+    if (a && b) return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    return a || b || { x: 0, y: 0 };
+  }
+
   onEvent(ev) {
     switch (ev.type) {
       case 'gestureStarted': this.onStart(ev); break;

@@ -6,6 +6,7 @@ export const def = {
   id: 'kamehameha', name: 'Kamehameha', category: 'Energy', tags: ['Trending'],
   description: 'A plasma sphere charges between your palms. Move your hands apart to grow it. When you let go it fades out slowly.',
   trigger: 'Two open palms', triggers: ['double_palm'], cooldown: 0, perf: 2, hue: 195, icon: 'orb',
+  sound: { hold: 'hum', release: 'boom' },
   hint: 'Hold both hands open, palms facing the camera.',
   layers: ['behind', 'front'],
   options: [{ key: 'fade', label: 'Fade out', default: 2.5, values: [[1, '1 second'], [2.5, '2.5 seconds'], [5, '5 seconds']] }],

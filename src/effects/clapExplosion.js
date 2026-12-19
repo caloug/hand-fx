@@ -7,6 +7,7 @@ export const def = {
   id: 'clap_explosion', name: 'Clap Explosion', category: 'Energy', tags: ['Trending'],
   description: 'Clap your hands: a shockwave, a flash and a burst of sparks at the point of impact.',
   trigger: 'Clap', triggers: ['clap'], cooldown: 0.3, perf: 2, hue: 200, icon: 'clap',
+  sound: { start: 'boom' },
   hint: 'Bring your open palms together quickly.',
 };
 
@@ -14,11 +15,11 @@ export class ClapExplosion extends Effect {
   constructor(...a) { super(...a); this.rings = []; this.flashA = 0; }
 
   onStart(ev) {
-    const { x, y } = ev.pos, u = this.u, pool = this.pool;
+    const { x, y } = ev.pos, u = this.u, pool = this.pool, hv = this.handVel(ev);
     this.rings.push({ x, y, age: 0, max: 520 * u, hue: this.hue(0), w: 22 }, { x, y, age: -0.07, max: 760 * u, hue: this.hue(60), w: 12 }, { x, y, age: -0.15, max: 1000 * u, hue: this.hue(-40), w: 7 });
     for (let i = 0; i < this.n(130); i++) {
       const a = rand(TAU), v = rand(350, 1500) * u, hh = this.hue(rand(-35, 55));
-      pool.spawn({ kind: K.SPARK, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 2.2, life: rand(0.35, 0.9), size: rand(6, 10) * u, hue: hh, col: hsl(hh, 100, 72), trail: 0.05, fade: 1.2 });
+      pool.spawn({ kind: K.SPARK, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, from: hv, inherit: 0.15, drag: 2.2, life: rand(0.35, 0.9), size: rand(6, 10) * u, hue: hh, col: hsl(hh, 100, 72), trail: 0.05, fade: 1.2 });
     }
     pool.spawn({ kind: K.GLOW, x, y, life: 0.4, size: 220 * u, hue: this.hue(0), alpha: 1, fade: 1.6 });
     this.flashA = 1;

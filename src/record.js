@@ -31,14 +31,18 @@ export class Recorder {
   get active() { return !!this.rec; }
   get elapsed() { return this.rec ? (performance.now() - this.t0) / 1000 : 0; }
 
-  async start({ fps = 30, res = '720p', mic = false, maxSeconds = 0 } = {}) {
+  async start({ fps = 30, res = '720p', mic = false, maxSeconds = 0, mixAudio = null } = {}) {
     if (!recordingSupported()) throw new Error('Recording is not supported in this browser.');
     let micStream = null;
     if (mic) { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }); } // explicit permission, off by default
     this.mic = micStream;
-    this.fmt = pickFormat(!!micStream);
+    // Optional mix (sound effects, plus the mic routed through the same graph). Falls back to the raw mic track.
+    let tap = null; try { tap = mixAudio ? mixAudio(micStream) : null; } catch { tap = null; }
+    this.tap = tap && tap.stream && tap.stream.getAudioTracks().length ? tap : null;
+    this.fmt = pickFormat(!!micStream || !!this.tap);
     const stream = this.canvas.captureStream(fps);
-    if (micStream) for (const t of micStream.getAudioTracks()) stream.addTrack(t);
+    if (this.tap) for (const t of this.tap.stream.getAudioTracks()) stream.addTrack(t);
+    else if (micStream) for (const t of micStream.getAudioTracks()) stream.addTrack(t);
     this.stream = stream;
     const opts = { videoBitsPerSecond: bitrateFor(res, fps) };
     if (this.fmt.mime) opts.mimeType = this.fmt.mime;
@@ -60,7 +64,8 @@ export class Recorder {
     const blob = new Blob(this.chunks, { type: mime.split(';')[0] });
     for (const t of this.stream?.getTracks() || []) t.stop();
     for (const t of this.mic?.getTracks() || []) t.stop();
-    this.rec = null; this.stream = null; this.mic = null; this.chunks = [];
+    try { this.tap?.dispose(); } catch {}
+    this.tap = null; this.rec = null; this.stream = null; this.mic = null; this.chunks = [];
     this.onStop?.({ blob, ext, mime });
   }
 

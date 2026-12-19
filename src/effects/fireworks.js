@@ -7,6 +7,7 @@ export const def = {
   id: 'fireworks', name: 'Fireworks', category: 'Reactions', tags: ['Trending'],
   description: 'Rockets launch from the bottom and burst above you in rings, peonies and golden willows.',
   trigger: 'Two thumbs up', triggers: ['double_thumbs_up'], cooldown: 0.5, perf: 2, hue: 40, icon: 'fireworks',
+  sound: { start: ['boom', 'sparkle'] },
   hint: 'Raise both thumbs. Keep them up for more rockets.',
 };
 
@@ -35,7 +36,7 @@ export class Fireworks extends Effect {
       const v = kind === 'ring' ? V : V * rand(0.25, 1);
       const willow = kind === 'willow';
       const hh = willow ? rand(36, 48) : hue + rand(-14, 14);
-      pool.spawn({ kind: K.SPARK, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ay: (willow ? 320 : 220) * u, drag: willow ? 1.5 : 1.25, life: willow ? rand(1.6, 2.4) : rand(1.0, 1.7), size: 7.5 * u, hue: hh, col: hsl(hh, 100, willow ? 72 : 66), trail: willow ? 0.09 : 0.055, fade: 1.4 });
+      pool.spawn({ kind: K.SPARK, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, from: this.api.wind, inherit: 0.15, windK: willow ? 0.25 : 0.1, ay: (willow ? 320 : 220) * u, drag: willow ? 1.5 : 1.25, life: willow ? rand(1.6, 2.4) : rand(1.0, 1.7), size: 7.5 * u, hue: hh, col: hsl(hh, 100, willow ? 72 : 66), trail: willow ? 0.09 : 0.055, fade: 1.4 });
     }
     pool.spawn({ kind: K.GLOW, x, y, life: 0.35, size: 130 * u, hue, alpha: 0.9, fade: 1.5 });
     this.later.push({ at: 0.45, x, y, hue });

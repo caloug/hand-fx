@@ -186,6 +186,9 @@ export function createUI(app) {
       row('Auto-stop', select([[0, 'Off'], [15, '15 s'], [30, '30 s'], [60, '60 s'], [180, '3 min']], state.maxSeconds, (v) => actions.set('maxSeconds', +v))),
       row('Record microphone', toggle(state.mic, (v) => actions.set('mic', v))),
       el('p', { class: 'note' }, busy ? 'Stop the recording to change format or resolution.' : 'The picture you see is what gets recorded: only camera and effects, never buttons. Microphone is off by default and asks permission when you record.'));
+    group('Sound', row('Sound effects', toggle(!!state.sfx, (v) => actions.set('sfx', v))),
+      row('Volume', range(0, 1, 0.05, state.sfxVolume ?? 0.6, (v) => actions.set('sfxVolume', v))),
+      el('p', { class: 'note' }, 'Off by default. Synthesised in the browser, no files. Included in recordings while it is on. Use headphones so the microphone does not hear the speakers.'));
     const tag = el('input', { type: 'text', maxLength: 20, value: state.tagText, ariaLabel: 'Name tag text' });
     tag.addEventListener('input', () => actions.set('tagText', tag.value));
     group('Name tag', row('Show floating name tag', toggle(state.nameTag, (v) => actions.set('nameTag', v))), row('Text', tag),

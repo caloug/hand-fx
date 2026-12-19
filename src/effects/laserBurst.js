@@ -7,6 +7,7 @@ export const def = {
   id: 'laser_burst', name: 'Laser Burst', category: 'Reactions', tags: ['Trending'],
   description: 'Powerful beams fire from each rock-on hand, with bright cores, glow and travelling energy.',
   trigger: 'Rock-on (horns)', triggers: ['rock'], cooldown: 0, perf: 2, hue: 320, icon: 'laser',
+  sound: { start: 'zap' },
   hint: 'Make the rock-on sign with one or both hands.',
 };
 

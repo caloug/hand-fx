@@ -45,8 +45,17 @@ export function heartPath(ctx, x, y, s) {
   ctx.closePath();
 }
 
+// Physics helpers. All take an optional rng (default Math.random) so tests can seed them.
+// jit(v, 0.3): v scaled by a random factor in [0.7, 1.3]. gauss(): standard normal (Box-Muller). spread(sd): gauss * sd.
+export function jit(v, amount = 0.3, rng = Math.random) { return v * (1 + (rng() * 2 - 1) * amount); }
+export function gauss(rng = Math.random) {
+  let a = rng(); if (a < 1e-9) a = 1e-9;
+  return Math.sqrt(-2 * Math.log(a)) * Math.cos(6.283185307179586 * rng());
+}
+export function spread(sd = 1, rng = Math.random) { return gauss(rng) * sd; }
+
 function blank() {
-  return { on: false, kind: 0, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, drag: 0, life: 0, max: 1, size: 8, grow: 0, rot: 0, vrot: 0, hue: 0, alpha: 1, col: '#fff', tw: 0, fade: 1, trail: 0 };
+  return { windK: 0, buoy: 0, on: false, kind: 0, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, drag: 0, life: 0, max: 1, size: 8, grow: 0, rot: 0, vrot: 0, hue: 0, alpha: 1, col: '#fff', tw: 0, fade: 1, trail: 0 };
 }
 
 export class ParticlePool {
@@ -55,8 +64,13 @@ export class ParticlePool {
     this.i = 0;
     this.limit = size;
     this.alive = 0;
+    this.wind = { x: 0, y: 0 };   // shared air velocity (px/s); engine sets it from smoothed hand motion. Only particles with windK feel it.
   }
 
+  // Optional physics fields on spawn(o), all backwards compatible:
+  //   from: {x,y} emitter velocity (px/s) + inherit: fraction of it added to vx/vy
+  //   buoy: upward acceleration (px/s^2); windK: how strongly the shared wind pushes it (accel = wind * windK)
+  //   jl / jd: +-fraction random variation applied to life / drag at spawn
   spawn(o) {
     const q = this.p[this.i];
     this.i = (this.i + 1) % this.limit;
@@ -66,7 +80,10 @@ export class ParticlePool {
     q.vx = o.vx ?? 0; q.vy = o.vy ?? 0;
     q.ax = o.ax ?? 0; q.ay = o.ay ?? 0;
     q.drag = o.drag ?? 0;
-    q.life = q.max = o.life ?? 1;
+    if (o.inherit && o.from) { q.vx += o.from.x * o.inherit; q.vy += o.from.y * o.inherit; }
+    q.buoy = o.buoy ?? 0; q.windK = o.windK ?? 0;
+    if (o.jd && q.drag) q.drag = jit(q.drag, o.jd);
+    q.life = q.max = o.jl ? jit(o.life ?? 1, o.jl) : (o.life ?? 1);
     q.size = o.size ?? 10;
     q.grow = o.grow ?? 0;         // size multiplier reached at end of life (0 = keep size)
     q.rot = o.rot ?? 0; q.vrot = o.vrot ?? 0;
@@ -82,13 +99,15 @@ export class ParticlePool {
   clear() { for (const q of this.p) q.on = false; this.alive = 0; }
 
   update(dt) {
-    let alive = 0;
+    let alive = 0; const wind = this.wind;
     for (const q of this.p) {
       if (!q.on) continue;
       q.life -= dt;
       if (q.life <= 0) { q.on = false; continue; }
       alive++;
       q.vx += q.ax * dt; q.vy += q.ay * dt;
+      if (q.buoy) q.vy -= q.buoy * dt;
+      if (q.windK) { q.vx += wind.x * q.windK * dt; q.vy += wind.y * q.windK * dt; }
       if (q.drag) { const d = Math.max(0, 1 - q.drag * dt); q.vx *= d; q.vy *= d; }
       q.x += q.vx * dt; q.y += q.vy * dt;
       q.rot += q.vrot * dt;

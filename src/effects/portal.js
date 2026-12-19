@@ -7,6 +7,7 @@ export const def = {
   id: 'portal', name: 'Portal', category: 'Magic', tags: [],
   description: 'A swirling portal opens between your thumb and index finger: a glowing wobbling rim, a vortex of spiral arms, a tunnel of rings and stars rushing inward.',
   trigger: 'L shape (thumb + index)', triggers: ['l_shape'], cooldown: 0, perf: 3, hue: 28, icon: 'portal',
+  sound: { start: 'whoosh', hold: 'hum', release: 'whooshDown' },
   hint: 'Make an L with thumb and index finger, other fingers curled. Spread the fingers to make it bigger.',
   layers: ['behind', 'front'],
   options: [{ key: 'look', label: 'Colours', default: 'dual', values: [['dual', 'Orange and blue'], ['green', 'Green'], ['violet', 'Purple']] }],
@@ -61,7 +62,7 @@ export class Portal extends Effect {
 
   spark(p, R, a, s, h1, h2) {
     const col = Math.random() < 0.5 ? h1 : h2, out = rand(40, 150) * s * this.u, tan = rand(120, 260) * this.u;
-    this.pool.spawn({ kind: K.SPARK, x: p.c.x + Math.cos(a) * R, y: p.c.y + Math.sin(a) * R, vx: Math.cos(a) * out - Math.sin(a) * tan, vy: Math.sin(a) * out + Math.cos(a) * tan, life: rand(0.35, 0.9), size: rand(3, 6.5) * this.u, hue: col, col: hsl(col, 100, 72), trail: 0.05 });
+    this.pool.spawn({ kind: K.SPARK, x: p.c.x + Math.cos(a) * R, y: p.c.y + Math.sin(a) * R, vx: Math.cos(a) * out - Math.sin(a) * tan, vy: Math.sin(a) * out + Math.cos(a) * tan, from: p.hand && p.hand.vel, inherit: 0.1, life: rand(0.35, 0.9), size: rand(3, 6.5) * this.u, hue: col, col: hsl(col, 100, 72), trail: 0.05 });
   }
 
   get active() { return this.p.size > 0; }

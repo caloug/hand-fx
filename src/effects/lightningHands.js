@@ -7,6 +7,7 @@ export const def = {
   id: 'lightning_hands', name: 'Lightning Hands', category: 'Magic', tags: [],
   description: 'Move your hand fast and electric arcs crackle from your fingertips.',
   trigger: 'Fast hand movement', triggers: ['fast_move'], cooldown: 0, perf: 2, hue: 215, icon: 'bolt',
+  sound: { start: 'zap', hold: 'crackle' },
   hint: 'Wave a hand quickly.',
 };
 const TIPS = [4, 8, 12, 16, 20];

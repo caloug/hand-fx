@@ -6,6 +6,7 @@ export const def = {
   id: 'golden_celebration', name: 'Golden Celebration', category: 'Reactions', tags: ['Trending'],
   description: 'A luxurious shower of gold confetti, ribbons and sparkles with a warm flash.',
   trigger: 'Two peace signs', triggers: ['double_peace'], cooldown: 1.5, perf: 2, hue: 45, icon: 'confetti',
+  sound: { start: ['chime', 'sparkle'] },
   hint: 'Show a peace sign with both hands. The trigger can be changed in the effect settings.',
   triggerChoices: [['double_peace', 'Two peace signs'], ['heart', 'Heart hands'], ['clap', 'Clap'], ['hands_apart', 'Hands apart'], ['double_thumbs_up', 'Two thumbs up']],
   options: [],
@@ -28,7 +29,7 @@ export class GoldenCelebration extends Effect {
   confetti(x, y, burst = false) {
     const u = this.u;
     this.pool.spawn({
-      kind: K.CONFETTI, x, y, vx: rand(-90, 90) * u, vy: (burst ? rand(100, 700) : rand(250, 520)) * u, ay: 120 * u, drag: 0.5,
+      kind: K.CONFETTI, x, y, vx: rand(-90, 90) * u, from: this.api.wind, inherit: 0.15, windK: 0.4, vy: (burst ? rand(100, 700) : rand(250, 520)) * u, ay: 120 * u, drag: 0.5,
       life: rand(2.2, 4), size: rand(4, 8.5) * u, rot: rand(TAU), vrot: rand(-8, 8), tw: rand(TAU), col: pick(GOLD), fade: 0.5,
     });
   }

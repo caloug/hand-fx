@@ -13,8 +13,8 @@ export const def = {
 export class BlackHole extends Effect {
   constructor(...a) { super(...a); this.holes = new Map(); this.waves = []; this.t = 0; }
 
-  onStart(ev) { this.holes.set(ev.handId, { x: ev.pos.x, y: ev.pos.y, age: 0, r: 0, off: false }); }
-  onHeld(ev) { const h = this.holes.get(ev.handId); if (h) { h.x += (ev.pos.x - h.x) * 0.4; h.y += (ev.pos.y - h.y) * 0.4; } }
+  onStart(ev) { this.holes.set(ev.handId, { x: ev.pos.x, y: ev.pos.y, age: 0, r: 0, off: false, vel: this.handVel(ev) }); }
+  onHeld(ev) { const h = this.holes.get(ev.handId); if (h) { h.x += (ev.pos.x - h.x) * 0.4; h.y += (ev.pos.y - h.y) * 0.4; h.vel = this.handVel(ev); } }
   onRelease(ev) {
     const h = this.holes.get(ev.handId); if (!h) return;
     this.holes.delete(ev.handId);
@@ -23,7 +23,7 @@ export class BlackHole extends Effect {
     this.waves.push({ x: h.x, y: h.y, age: 0, max: (380 + 520 * k) * u, hue: this.hue(0) });
     for (let i = 0; i < this.n(100 * k + 30); i++) {
       const a = rand(TAU), v = rand(300, 1400) * k * u, hh = this.hue(rand(-30, 60));
-      this.pool.spawn({ kind: K.SPARK, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 1.8, life: rand(0.5, 1.3), size: rand(6, 11) * u, hue: hh, col: hsl(hh, 100, 72), trail: 0.05, fade: 1.2 });
+      this.pool.spawn({ kind: K.SPARK, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, from: this.handVel(ev), inherit: 0.15, drag: 1.8, life: rand(0.5, 1.3), size: rand(6, 11) * u, hue: hh, col: hsl(hh, 100, 72), trail: 0.05, fade: 1.2 });
     }
     this.api.shake(18 * k * u);
   }
@@ -36,7 +36,7 @@ export class BlackHole extends Effect {
       for (let i = 0; i < this.n(3); i++) { // infalling sparks
         const a = rand(TAU), d = rand(1.6, 3.4) * h.r * 1.6;
         const x = h.x + Math.cos(a) * d, y = h.y + Math.sin(a) * d, sp = 420 * u;
-        this.pool.spawn({ kind: K.SPARK, x, y, vx: (-Math.cos(a) * 0.5 - Math.sin(a) * 0.9) * sp, vy: (-Math.sin(a) * 0.5 + Math.cos(a) * 0.9) * sp, life: d / sp * 1.2, size: 5 * u, hue: this.hue(rand(-20, 40)), col: hsl(this.hue(rand(-20, 40)), 100, 75), trail: 0.05, fade: 0.8 });
+        this.pool.spawn({ kind: K.SPARK, x, y, vx: (-Math.cos(a) * 0.5 - Math.sin(a) * 0.9) * sp, vy: (-Math.sin(a) * 0.5 + Math.cos(a) * 0.9) * sp, from: h.vel, inherit: 0.1, life: d / sp * 1.2, size: 5 * u, hue: this.hue(rand(-20, 40)), col: hsl(this.hue(rand(-20, 40)), 100, 75), trail: 0.05, fade: 0.8 });
       }
     }
     for (const w of this.waves) w.age += dt;

@@ -1,5 +1,5 @@
 import { Effect } from './base.js';
-import { K } from '../fx/particles.js';
+import { K, jit } from '../fx/particles.js';
 import { glow } from '../fx/draw.js';
 import { rand, hsl, TAU } from '../util.js';
 
@@ -7,6 +7,7 @@ export const def = {
   id: 'ice_hands', name: 'Ice Hands', category: 'Magic', tags: [],
   description: 'An open palm radiates frost: icy glow, drifting snow and crystal shards.',
   trigger: 'Open palm', triggers: ['open_palm'], cooldown: 0, perf: 2, hue: 195, icon: 'snow',
+  sound: { start: 'softChime' },
   hint: 'Show an open palm.',
 };
 
@@ -27,11 +28,11 @@ export class IceHands extends Effect {
       x.acc += this.n(70) * dt;
       while (x.acc >= 1) {
         x.acc -= 1; const a = rand(TAU), d = rand(0.2, 1.3) * S;
-        this.pool.spawn({ kind: K.STAR, x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, vx: Math.cos(a) * 40 * u, vy: rand(-30, 60) * u, life: rand(0.7, 1.5), size: rand(6, 13) * u, hue: rand(185, 205), tw: rand(6) });
+        this.pool.spawn({ kind: K.STAR, x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d, vx: Math.cos(a) * 40 * u, vy: rand(-30, 60) * u, from: x.hand.vel, inherit: 0.2, windK: 1.2, drag: jit(0.5, 0.4), jl: 0.2, life: rand(0.7, 1.5), size: rand(6, 13) * u, hue: rand(185, 205), tw: rand(6) });
       }
       if (Math.random() < dt * 9 * this.api.q) {
         const a = rand(TAU);
-        this.pool.spawn({ kind: K.SHARD, x: c.x + Math.cos(a) * S * 0.8, y: c.y + Math.sin(a) * S * 0.8, vx: Math.cos(a) * 150 * u, vy: Math.sin(a) * 150 * u, drag: 1.5, life: rand(0.6, 1.1), size: rand(8, 16) * u, rot: rand(TAU), vrot: rand(-4, 4), hue: 195, col: hsl(195, 90, 80) });
+        this.pool.spawn({ kind: K.SHARD, x: c.x + Math.cos(a) * S * 0.8, y: c.y + Math.sin(a) * S * 0.8, vx: Math.cos(a) * 150 * u, vy: Math.sin(a) * 150 * u, from: x.hand.vel, inherit: 0.2, drag: jit(1.5, 0.3), life: rand(0.6, 1.1), size: rand(8, 16) * u, rot: rand(TAU), vrot: rand(-4, 4), hue: 195, col: hsl(195, 90, 80) });
       }
     }
   }

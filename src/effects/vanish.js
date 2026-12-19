@@ -5,6 +5,7 @@ export const def = {
   id: 'vanish', name: 'Vanish', category: 'Magic', tags: ['Trending'],
   description: 'Make yourself disappear. Capture the empty background once, then show a peace sign and you dissolve away. Show it again to come back.',
   trigger: 'Peace sign (toggles)', triggers: ['peace'], cooldown: 1.2, perf: 2, hue: 190, icon: 'ghost',
+  sound: { start: 'whoosh' },
   hint: 'Open the effect settings and press Capture background, step out of the picture until it is done, then step back in. Keep the camera still and the light steady.',
   layers: ['front'],
   panel: 'vanish',

@@ -26,6 +26,10 @@ Limits
 - Calls keep using your normal microphone. Hand FX does not touch call audio.
 - Only one program can use the real camera at a time: Hand FX uses it, the call app uses the virtual one.
 
+## Sound effects (optional)
+
+Settings > Sound > Sound effects turns on synthesised sounds (whooshes, hums, crackle, zaps, booms, chimes), generated in the browser with no audio files. It is off by default and the page makes no sound and creates no audio context until you switch it on. The volume slider is in the same group. While it is on, the sound is also mixed into recordings (a recording that is already running is not changed). Use headphones: with speakers, the microphone (if you record it) also hears the effects a second time. The sounds have only been checked by automated tests, not by ear.
+
 ## About the "trend" effects
 
 Several effects are Hand FX's own live interpretations of looks that circulate on social media (iPhone-style reaction gestures, hand-pinch looks, clap-confetti). Those trends are mostly AI-video templates and Apple's built-in Reactions, not real-time web filters, so this project does not claim to reproduce any of them exactly, and makes no claims about their popularity.

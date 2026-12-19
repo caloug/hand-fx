@@ -17,6 +17,7 @@ import { prewarmSprites } from './fx/particles.js';
 import { placeHand, POSES } from './dev/syntheticHands.js';
 import { Compositor } from './fx/compositor.js';
 import { handShape, drawHandShape } from './handFrame.js';
+import { sfx } from './audio/sfx.js';
 import { debugFlags, drawRealismDebug } from './dev/debugOverlay.js';
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +47,9 @@ engine.setQuality(state.quality);
 engine.api.gain = state.gain;
 engine.api.notify = (m, ms) => ui && ui.toast(m, ms);
 engine.api.video = (c) => { drawBackground(c); if (state.dim > 0) { c.fillStyle = `rgba(5,6,16,${state.dim})`; c.fillRect(0, 0, W, H); } };   // the picture as shown (camera plus dim), drawn into any 2D context at stage size
+engine.setSfx(sfx);
+sfx.setVolume(state.sfxVolume ?? 0.6); sfx.setEnabled(!!state.sfx);   // silent unless the user turned it on; the context only starts after a click
+addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 engine.setEnabled(state.enabled);
 
 const app = { state, engine, devices: [], recording: false, actions: {} };
@@ -272,6 +276,8 @@ actions.set = (key, val) => {
   state[key] = val;
   if (key === 'quality') engine.setQuality(val);
   if (key === 'gain') engine.api.gain = val;
+  if (key === 'sfxVolume') sfx.setVolume(val);
+  if (key === 'sfx') { sfx.unlock(); sfx.setEnabled(!!val); sfx.unlock(); if (val) sfx.chime({ notes: [0, 7], gap: 0.08, gain: 0.12 }); }   // called from the toggle click, so the browser allows audio
   if (key === 'aspect' || key === 'res') { if (recorder.active) { ui.toast('Stop recording first.'); state[key] = key === 'aspect' ? state.aspect : state.res; return; } applyStage(); }
   if (key === 'mic' && val && !navigator.mediaDevices?.getUserMedia) { state.mic = false; ui.toast('Microphone is not available in this browser.'); }
   if (key === 'nameTag' && val) tracker.initFace().then((ok) => { if (!ok) ui.toast('Name tag needs the face model, which failed to load. Check your connection.'); });
@@ -305,7 +311,7 @@ actions.applyPreset = async (pid) => {
 actions.resetAll = () => {
   const keep = state.deviceId;
   Object.assign(state, DEFAULTS, { deviceId: keep, gain: 1 });
-  engine.settings = {}; engine.setQuality(state.quality); engine.api.gain = 1; engine.setEnabled(state.enabled); applyStage(); persist(); ui.renderAll();
+  sfx.setEnabled(false); sfx.setVolume(state.sfxVolume); engine.settings = {}; engine.setQuality(state.quality); engine.api.gain = 1; engine.setEnabled(state.enabled); applyStage(); persist(); ui.renderAll();
 };
 actions.setCamera = async (deviceId) => {
   state.deviceId = deviceId; persist();
@@ -333,9 +339,9 @@ async function toggleRecord() {
   counting = false; ui.setCountdown(null);
   try {
     recorder.onStop = ({ blob, ext }) => { app.recording = false; ui.setRecording(false); Recorder.download(blob, `hand-fx-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`); ui.toast(`Saved as .${ext}. Check your downloads.`); ui.refreshSettings(); };
-    await recorder.start({ fps: state.fps, res: state.res, mic: state.mic, maxSeconds: state.maxSeconds });
+    await recorder.start({ fps: state.fps, res: state.res, mic: state.mic, mixAudio: (m) => sfx.recordingTap(m), maxSeconds: state.maxSeconds });
     app.recording = true; ui.setRecording(true, 0); ui.refreshSettings();
-    const f = pickFormat(state.mic); if (f && f.ext === 'webm') ui.toast('This browser records WebM (MP4 is not available).', 3500);
+    const f = pickFormat(state.mic || sfx.active); if (f && f.ext === 'webm') ui.toast('This browser records WebM (MP4 is not available).', 3500);
   } catch (e) { app.recording = false; ui.setRecording(false); ui.toast(`Could not start recording: ${e.message || e}`, 5000); }
 }
 async function takeShot() { await screenshot(canvas, `hand-fx-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`); ui.toast('Screenshot saved.'); }
@@ -388,4 +394,4 @@ $('flipBtn').addEventListener('click', () => actions.flip());
 ui.renderAll();
 if (!recordingSupported()) { $('recBtn').title = 'Recording is not supported in this browser'; }
 if (MOCK) { $('start').querySelector('.lead').textContent = 'Test mode with a synthetic camera and hands.'; if (params.has('autostart')) start(); }
-window.__handfx = { state, engine, manager, pipeline, compositor, stopAll };
+window.__handfx = { sfx, state, engine, manager, pipeline, compositor, stopAll };

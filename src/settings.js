@@ -3,7 +3,7 @@ const KEY = 'handfx-v2';
 export const DEFAULTS = {
   enabled: ['heart_explosion', 'fireworks', 'rainstorm', 'laser_burst', 'kamehameha', 'hand_trails'],
   preset: 'reactions', quality: 'medium', dim: 0.12, bloom: true, mirror: true,
-  aspect: '9:16', res: '720p', fps: 30, countdown: 3, maxSeconds: 0, mic: false,
+  aspect: '9:16', res: '720p', fps: 30, countdown: 3, maxSeconds: 0, mic: false, sfx: false, sfxVolume: 0.6,
   nameTag: false, tagText: 'C.A', effects: {}, deviceId: null, guideSeen: false, showDebug: false,
 };
 // First run: match the stage to the window (landscape window -> 16:9, portrait/phone -> 9:16).

@@ -7,6 +7,7 @@ export const def = {
   id: 'heart_explosion', name: 'Heart Explosion', category: 'Reactions', tags: ['Trending'],
   description: 'A glowing heart grows between your hands, then bursts into hearts, gold sparks and confetti.',
   trigger: 'Heart hands', triggers: ['heart'], cooldown: 1.2, perf: 2, hue: 345, icon: 'heart',
+  sound: { start: 'sparkle' },
   hint: 'Touch your thumb tips and index tips together to make a heart.',
 };
 
@@ -15,11 +16,11 @@ export class HeartExplosion extends Effect {
 
   onStart(ev) {
     const d = ev.handB ? dist2(ev.hand.palm, ev.handB.palm) : 300 * this.u;
-    this.h = { x: ev.pos.x, y: ev.pos.y, size: clamp(d * 1.0, 160 * this.u, 520 * this.u), age: 0, done: false };
+    this.h = { x: ev.pos.x, y: ev.pos.y, size: clamp(d * 1.0, 160 * this.u, 520 * this.u), age: 0, done: false, vel: this.handVel(ev) };
   }
   onHeld(ev) {
     const h = this.h; if (!h) return;
-    h.x += (ev.pos.x - h.x) * 0.35; h.y += (ev.pos.y - h.y) * 0.35;
+    h.x += (ev.pos.x - h.x) * 0.35; h.y += (ev.pos.y - h.y) * 0.35; h.vel = this.handVel(ev);
     if (ev.handB) h.size += (clamp(dist2(ev.hand.palm, ev.handB.palm), 160 * this.u, 520 * this.u) - h.size) * 0.1;
     if (h.age > 1.0) this.explode();
   }
@@ -29,19 +30,19 @@ export class HeartExplosion extends Effect {
   explode() {
     const h = this.h; if (!h) return;
     this.h = null;
-    const u = this.u, pool = this.pool;
+    const u = this.u, pool = this.pool, hv = h.vel || { x: 0, y: 0 };
     for (let i = 0; i < this.n(36); i++) {
       const a = rand(TAU), v = rand(250, 900) * u;
-      pool.spawn({ kind: K.HEART, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200 * u, ay: 650 * u, drag: 0.9, life: rand(1, 1.9), size: rand(9, 24) * u, grow: 1.25, col: hsl(rand(335, 360), 95, rand(55, 72)), alpha: 0.95 });
+      pool.spawn({ kind: K.HEART, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200 * u, from: hv, inherit: 0.15, ay: 650 * u, drag: 0.9, life: rand(1, 1.9), size: rand(9, 24) * u, grow: 1.25, col: hsl(rand(335, 360), 95, rand(55, 72)), alpha: 0.95 });
     }
     for (let i = 0; i < this.n(80); i++) {
       const a = rand(TAU), v = rand(400, 1300) * u;
-      pool.spawn({ kind: K.SPARK, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ay: 500 * u, drag: 1.6, life: rand(0.7, 1.5), size: rand(6, 11) * u, hue: rand(38, 52), col: hsl(rand(38, 52), 100, 68), trail: 0.05, fade: 1.3 });
+      pool.spawn({ kind: K.SPARK, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, from: hv, inherit: 0.15, ay: 500 * u, drag: 1.6, life: rand(0.7, 1.5), size: rand(6, 11) * u, hue: rand(38, 52), col: hsl(rand(38, 52), 100, 68), trail: 0.05, fade: 1.3 });
     }
     const cols = ['#ff4d79', '#ffd34d', '#ffffff', '#ff9ab8', '#ffc266'];
     for (let i = 0; i < this.n(70); i++) {
       const a = rand(TAU), v = rand(300, 1000) * u;
-      pool.spawn({ kind: K.CONFETTI, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 300 * u, ay: 900 * u, drag: 1.2, life: rand(1.4, 2.6), size: rand(4, 8) * u, rot: rand(TAU), vrot: rand(-9, 9), col: cols[(Math.random() * cols.length) | 0], fade: 0.6 });
+      pool.spawn({ kind: K.CONFETTI, x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 300 * u, from: hv, inherit: 0.15, ay: 900 * u, drag: 1.2, life: rand(1.4, 2.6), size: rand(4, 8) * u, rot: rand(TAU), vrot: rand(-9, 9), col: cols[(Math.random() * cols.length) | 0], fade: 0.6 });
     }
     pool.spawn({ kind: K.GLOW, x: h.x, y: h.y, life: 0.45, size: h.size * 1.4, hue: 345, alpha: 0.9, fade: 1.5 });
     this.rings.push({ x: h.x, y: h.y, age: 0, max: h.size * 2.6, hue: 345 }, { x: h.x, y: h.y, age: -0.12, max: h.size * 3.4, hue: 45 });

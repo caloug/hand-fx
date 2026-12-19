@@ -2,6 +2,7 @@
 import { ParticlePool } from './fx/particles.js';
 import { EFFECTS, EFFECT_BY_ID } from './effectRegistry.js';
 import { LightField } from './fx/light.js';
+import { SoundBoard } from './audio/effectSounds.js';
 
 export const QUALITY = { low: 0.4, medium: 0.7, high: 1.0 };
 
@@ -16,9 +17,13 @@ export class EffectEngine {
     this.flashes = [];
     this.api = {
       pool: this.pool, light: new LightField(), W: 1280, H: 720, u: 0.72, q: QUALITY.medium, gain: 1,
+      wind: this.pool.wind,
       shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     };
   }
+
+  // Optional: attach a Sfx instance. Effects with a `sound` field in their def then make sound (silent unless the Sfx is enabled).
+  setSfx(sfx) { this.sound = sfx ? new SoundBoard(sfx, this.api) : null; }
 
   setSize(W, H) { this.api.W = W; this.api.H = H; this.api.u = Math.min(W, H) / 1000; }
   setQuality(name) { this.api.q = QUALITY[name] ?? QUALITY.medium; }
@@ -41,7 +46,7 @@ export class EffectEngine {
 
   setEnabled(ids) {
     const want = new Set(ids.filter((id) => EFFECT_BY_ID[id]));
-    for (const [id, inst] of this.instances) if (!want.has(id)) { inst.reset(); this.instances.delete(id); }
+    for (const [id, inst] of this.instances) if (!want.has(id)) { inst.reset(); this.instances.delete(id); this.sound?.stopEffect(id); }
     for (const id of want) {
       if (this.instances.has(id)) continue;
       const def = EFFECT_BY_ID[id];
@@ -73,12 +78,26 @@ export class EffectEngine {
           continue;
         }
         inst.onEvent(ev);
+        this.sound?.handle(id, EFFECT_BY_ID[id], ev);
       }
     }
   }
 
+  // Smoothed mean hand velocity (~0.15 s), clamped, written into the shared wind (px/s). Zero with no hands.
+  updateWind(dt, frame) {
+    const hs = (frame && frame.hands) || [];
+    let tx = 0, ty = 0;
+    if (hs.length) { for (const h of hs) { if (!h.vel) continue; tx += h.vel.x; ty += h.vel.y; } tx /= hs.length; ty /= hs.length; }
+    const k = 1 - Math.exp(-dt / 0.15), w = this.api.wind, max = 700 * this.api.u, m = Math.hypot(tx, ty);
+    if (m > max) { tx *= max / m; ty *= max / m; }
+    w.x += (tx - w.x) * k; w.y += (ty - w.y) * k;
+    if (!hs.length && Math.abs(w.x) + Math.abs(w.y) < 1) { w.x = 0; w.y = 0; }
+  }
+
   update(dt, frame) {
+    this.updateWind(dt, frame);
     this.pool.update(dt);
+    this.sound?.update(dt);
     this.api.light.begin();
     for (const id of this.order || []) this.instances.get(id).update(dt, frame);
     this.shakeAmt *= Math.pow(0.001, dt); // decays to ~0 within a second
@@ -108,5 +127,5 @@ export class EffectEngine {
   }
 
   clearAll() { for (const i of this.instances.values()) i.clear(); }
-  resetAll() { for (const i of this.instances.values()) i.reset(); this.pool.clear(); this.suppressed.clear(); this.shakeAmt = 0; }
+  resetAll() { this.sound?.stopAll(); for (const i of this.instances.values()) i.reset(); this.pool.clear(); this.suppressed.clear(); this.shakeAmt = 0; }
 }

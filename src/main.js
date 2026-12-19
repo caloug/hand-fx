@@ -62,7 +62,32 @@ const clockNow = () => (MANUAL ? virtualNow : performance.now());
 let virtualNow = 0;
 
 // ---------- persistence
-function persist() { state.effects = engine.settings; state.enabled = engine.enabled; saveSettings(state); }
+function persist() {
+  state.effects = engine.settings; state.enabled = engine.enabled;
+  // In call view the stage is forced to 16:9 and un-mirrored in memory only; never save those over the user's own choices.
+  saveSettings(cleanPrev ? { ...state, ...cleanPrev } : state);
+}
+
+// ---------- call view: just the picture, full window, for a virtual camera (OBS) in WhatsApp / Meet / Zoom calls.
+// The picture is un-mirrored (people on the call must not see backwards text) and 16:9 720p. Press C to switch back.
+let cleanPrev = null;
+function setClean(on) {
+  if (on === !!cleanPrev) return;
+  if (on) {
+    if (recorder.active) { recorder.stop(); }
+    cleanPrev = { mirror: state.mirror, aspect: state.aspect, res: state.res };
+    state.mirror = false; state.aspect = '16:9'; state.res = '720p';
+  } else { Object.assign(state, cleanPrev); cleanPrev = null; }
+  document.body.classList.toggle('clean', on);
+  applyStage(); if (ui) ui.renderAll();
+}
+{
+  addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'c' || e.ctrlKey || e.metaKey || e.altKey || !ready) return;
+    const t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    setClean(!cleanPrev);
+  });
+}
 
 // ---------- stage size / layout
 function applyStage() {
@@ -242,6 +267,7 @@ if (MOCK && MANUAL) window.__tick = (n = 1, stepMs = 1000 / 60) => { for (let i 
 
 // ---------- actions
 const actions = app.actions;
+actions.callView = () => setClean(true);
 actions.set = (key, val) => {
   state[key] = val;
   if (key === 'quality') engine.setQuality(val);
@@ -336,6 +362,7 @@ async function start() {
     if (!state.guideSeen) { state.guideSeen = true; persist(); ui.toast('Open the gesture guide with the ? button.', 5000); }
     prevMs = clockNow(); scheduleInference();
     if (!MANUAL) requestAnimationFrame(loop);
+    if (params.has('clean')) setClean(true);
   } catch (e) {
     console.error(e);
     camera.stop(); tracker.close(); ready = false; running = false;

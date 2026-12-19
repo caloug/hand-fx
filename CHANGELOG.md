@@ -8,6 +8,8 @@ Added
 - Hand prediction: landmarks are pushed along the wrist velocity by the time since the last detection plus 30 ms (capped at 60 ms), so effects trail the hand less on phones. `pipeline.predict = false` disables it.
 - Lightning helper `lightning()` / `drawLightning()` (midpoint displacement with branches) and a cached plasma texture helper in `src/fx/draw.js`.
 
+- Call view (press C, Settings > Camera > Open call view, or open `?clean`): hides every control and fills the window with the picture at 16:9 720p, not mirrored, for use with a virtual camera such as OBS in video calls. Your saved size and mirror settings are not changed.
+
 Changed
 - Lightning Hands: real forked bolts re-rolled at 30 Hz and held between rolls, arcs that jump between neighbouring fingertips, and bolts that stay attached to the fingertip they started from.
 - Kamehameha: three plasma textures turning at different speeds over a dim body and a white-hot core, a charge-up that breathes then settles, energy streaming inward while held, forked lightning, and on release a short shock ring, flash and screen shake before the slow fade.

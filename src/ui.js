@@ -172,6 +172,7 @@ export function createUI(app) {
 
     const devSel = select([['', 'Default camera'], ...app.devices.map((d, i) => [d.deviceId, d.label || `Camera ${i + 1}`])], state.deviceId || '', (v) => actions.setCamera(v || null));
     group('Camera', row('Device', devSel), row('Mirror picture', toggle(state.mirror, (v) => actions.set('mirror', v))),
+      row('Call view (press C to return)', (() => { const b = el('button', { class: 'btn' }, 'Open call view'); b.addEventListener('click', () => { closeSheets(); actions.callView(); }); return b; })()),
       row('Show hand points (debug)', toggle(state.showDebug, (v) => actions.set('showDebug', v))));
     group('Performance', row('Quality', select([['low', 'Low (fastest)'], ['medium', 'Medium'], ['high', 'High']], state.quality, (v) => actions.set('quality', v))),
       row('Effect intensity', range(0.3, 2.5, 0.1, state.gain ?? 1, (v) => actions.set('gain', v))),

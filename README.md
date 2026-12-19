@@ -8,6 +8,24 @@ Real-time hand-gesture effects in your browser. Show a heart or a clap and your 
 
 > Live: `https://caloug.github.io/hand-fx/` (after enabling GitHub Pages, see [Deploy](#deploy)).
 
+## Use it in a video call (WhatsApp Web, Meet, Zoom, Discord, Teams)
+
+A web page cannot appear as a camera by itself, so the picture is sent through a virtual camera. Free option on Windows: OBS Studio.
+
+1. Install OBS Studio (obsproject.com). Open it once.
+2. In Hand FX, choose your effects, then press Start camera.
+3. Open Settings, then press "Open call view" (or press C). Only the picture stays on screen, 16:9, not mirrored, so words are not backwards for the other person. Press C again to get your controls back.
+4. In OBS: Sources, + , Window Capture, pick the browser window with Hand FX. Make the OBS canvas 1280x720 (Settings, Video) and stretch the capture to fill it.
+5. In OBS press Start Virtual Camera.
+6. In the call app, choose "OBS Virtual Camera" as the camera.
+
+You can also open `?clean` on the page address to start straight in call view.
+
+Limits
+- WhatsApp Desktop (the Windows app) does not support virtual cameras according to WhatsApp's own help page; OBS Virtual Camera does not show up there. WhatsApp Web in Chrome, Google Meet, Zoom, Discord and Teams are the places to use it. WhatsApp Web with OBS Virtual Camera was not tested here.
+- Calls keep using your normal microphone. Hand FX does not touch call audio.
+- Only one program can use the real camera at a time: Hand FX uses it, the call app uses the virtual one.
+
 ## About the "trend" effects
 
 Several effects are Hand FX's own live interpretations of looks that circulate on social media (iPhone-style reaction gestures, hand-pinch looks, clap-confetti). Those trends are mostly AI-video templates and Apple's built-in Reactions, not real-time web filters, so this project does not claim to reproduce any of them exactly, and makes no claims about their popularity.

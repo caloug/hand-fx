@@ -51,6 +51,7 @@ Several effects are Hand FX's own live interpretations of looks that circulate o
 | Ice Hands | Magic | Open palm |
 | Lightning Hands | Magic | Fast hand movement (forked bolts, arcs between fingertips) |
 | Black Hole | Magic | Pinch and hold; release to explode |
+| Flower bloom | Magic | Open palm (toward the camera, or flat and facing up); light gathers, then a flower blooms on your hand |
 | Portal | Magic | L shape (thumb + index); a spinning ring of hot sparks with your own camera picture twisted inside |
 | Star Dust | Magic | Any visible hand |
 | Magic Drawing | Drawing | Point with the index finger. Styles: neon, fire, lightning, rainbow, galaxy |
